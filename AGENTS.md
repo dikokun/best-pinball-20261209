@@ -4,7 +4,7 @@ Three themed pinball machines in plain static browser files, a make.fun `best-pi
 
 ## Status
 
-Updated 2026-12-09. Works: all three machines play to game over, every mode finishes, the wizard opens, multiballs and the skill shot pay, the mods screen works, and `test/table.mjs` plus `test/e2e.mjs` pass. Open: the dossier text cap (163,840 bytes) still cuts 5 render files, because code alone is ~185 KB; the cut is reported on stderr by `main.ts`.
+Updated 2026-12-09. Works: all three machines play to game over, every mode finishes, the wizard opens, multiballs and the skill shot pay, the mods screen works, the hall's printed keys (A / D, ← / →) move the choice, and `test/table.mjs` plus `test/e2e.mjs` pass. Open: the dossier text cap (163,840 bytes) still cuts 6 source files, 36,600 bytes, because `game/` is 197 KB of code; the cut is reported on stderr by `main.ts`. `browser_local_open` timed out twice against a live `serve.ts` when last tried, so the browser checks ran through playwright-core instead.
 
 ## Run
 

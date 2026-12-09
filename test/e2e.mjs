@@ -6,6 +6,7 @@
 //
 // What it checks, in order:
 //   1. the hall draws and the console stays clean (a 404 for a missing icon is a failure too);
+//   1b. the keys the footer prints (A / D and ← / →) move the hall's choice;
 //   2. Space starts a game, and pulling then releasing the plunger launches the ball;
 //   3. a flipping player scores, and the panel shows a real number rather than "undefined";
 //   4. pause, the mods screen and the game-over card each draw without an "undefined" or "NaN";
@@ -95,6 +96,22 @@ try {
   await page.waitForTimeout(900);
   check('the hall draws without a console error', problems.length === 0, problems.join(' | '));
   check('the select screen is announced', /Lit Playfield/.test(await page.evaluate(() => document.getElementById('status').textContent)));
+
+  // 1b. The keys the hall's footer prints ("A / D or ← → CHOOSE MACHINE") must move the choice. This
+  // is the whole point of a printed instruction, and the one thing a player notices first when it lies.
+  const statusText = () => page.evaluate(() => document.getElementById('status').textContent);
+  await page.keyboard.press('KeyD');
+  await page.waitForTimeout(250);
+  check('D chooses the next machine in the hall', /Tidewater Reef selected/.test(await statusText()), await statusText());
+  await page.keyboard.press('KeyD');
+  await page.waitForTimeout(250);
+  check('D again reaches the last machine', /Orbital Nine selected/.test(await statusText()), await statusText());
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(250);
+  check('← steps back a machine', /Tidewater Reef selected/.test(await statusText()), await statusText());
+  await page.keyboard.press('KeyA');
+  await page.waitForTimeout(250);
+  check('A steps back to the first machine', /Molten Foundry selected/.test(await statusText()), await statusText());
 
   // 2. Start a game, then pull and release the plunger.
   await page.keyboard.press('Space');
