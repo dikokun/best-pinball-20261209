@@ -11,6 +11,8 @@ import {
   ACTION_MODS,
   ACTION_NUDGE,
   ACTION_PAUSE,
+  ACTION_PREV,
+  ACTION_NEXT,
   ACTION_QUIT,
   ACTION_START,
   ACTION_SLOT_1,
@@ -95,6 +97,17 @@ function currentTheme() {
 
 function announce(text) {
   if (status) status.textContent = text;
+}
+
+/** Move the hall's choice by `delta` places, wrapping: the one path both Tab and the flipper keys take. */
+function chooseMachine(delta) {
+  const count = THEMES.length;
+  game.selected = (game.selected + delta + count) % count;
+  profile.last = THEMES[game.selected].id;
+  saveProfile(profile);
+  audio.unlock();
+  audio.play('flipper', 0.6);
+  announce(`${THEMES[game.selected].name} selected.`);
 }
 
 
@@ -192,12 +205,17 @@ function handleActions() {
       return;
     }
     if (actions & ACTION_MACHINE) {
-      game.selected = (game.selected + 1) % THEMES.length;
-      profile.last = THEMES[game.selected].id;
-      saveProfile(profile);
-      audio.unlock();
-      audio.play('flipper', 0.6);
-      announce(`${THEMES[game.selected].name} selected.`);
+      chooseMachine(1);
+      return;
+    }
+    // The hall's footer prints "A / D or ← → CHOOSE MACHINE", so the flipper keys step the choice here
+    // as well as in play. One press, one step: press() sets the edge on keydown only (repeats return).
+    if (actions & ACTION_PREV) {
+      chooseMachine(-1);
+      return;
+    }
+    if (actions & ACTION_NEXT) {
+      chooseMachine(1);
       return;
     }
     if (input.takeClick()) {
@@ -225,9 +243,18 @@ function handleActions() {
     }
     if (actions & ACTION_MACHINE) {
       game.screen = SCREEN_SELECT;
-      game.selected = (game.selected + 1) % THEMES.length;
-      profile.last = THEMES[game.selected].id;
-      saveProfile(profile);
+      chooseMachine(1);
+      return;
+    }
+    // The card prints "TAB change machine"; the flipper keys change it too, as the hall's footer says.
+    if (actions & ACTION_PREV) {
+      game.screen = SCREEN_SELECT;
+      chooseMachine(-1);
+      return;
+    }
+    if (actions & ACTION_NEXT) {
+      game.screen = SCREEN_SELECT;
+      chooseMachine(1);
       return;
     }
     if (actions & ACTION_QUIT) {

@@ -11,6 +11,9 @@ export const ACTION_NUDGE = 256;
 export const ACTION_SLOT_1 = 512;
 export const ACTION_SLOT_2 = 1024;
 export const ACTION_SLOT_3 = 2048;
+/** The flipper keys, as an edge: the hall's footer promises they choose a machine, too. */
+export const ACTION_PREV = 4096;
+export const ACTION_NEXT = 8192;
 
 const LEFT_KEYS = new Set(['KeyA', 'ArrowLeft', 'ShiftLeft']);
 const RIGHT_KEYS = new Set(['KeyD', 'ArrowRight', 'ShiftRight']);
@@ -31,10 +34,14 @@ export function createInput(canvas) {
   function press(code) {
     if (LEFT_KEYS.has(code)) {
       held.left = true;
+      // The same key is the hall's "previous machine": the flipper key sets both the held state the
+      // machine reads and the one-shot edge a menu screen reads, and each screen uses its own.
+      actions |= ACTION_PREV;
       return true;
     }
     if (RIGHT_KEYS.has(code)) {
       held.right = true;
+      actions |= ACTION_NEXT;
       return true;
     }
     if (LAUNCH_KEYS.has(code)) {
