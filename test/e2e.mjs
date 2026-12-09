@@ -321,6 +321,32 @@ try {
   check('the ball launches and the game scores', score > 0, `score ${score}, launched ${ballLaunched}`);
   check('no console error during play', page.problems.length === 0, page.problems.join(' | '));
 
+  // 3b. A held flipper must be dead on its stop: hold one down and read the arm's own angle over time.
+  // This is the live form of defect 1, in the running page and the real loop.
+  const heldSamples = [];
+  await page.hold('KeyA');
+  for (let i = 0; i < 10; i += 1) {
+    await page.delay(120);
+    // Read the arm from the game object itself, so the reading works on any build of the page and a
+    // missing probe cannot be mistaken for a still arm.
+    heldSamples.push(await page.evaluate('window.__game?.world?.table?.flippers?.[0]?.angle ?? null'));
+  }
+  await page.release('KeyA');
+  await page.delay(300);
+  const readable = heldSamples.every((value) => typeof value === 'number');
+  const swing = readable ? Math.max(...heldSamples) - Math.min(...heldSamples) : NaN;
+  check('the live page reports its flipper angles', readable, `${heldSamples.length} samples`);
+  check('a held flipper is dead still in the live page', readable && swing < 1e-6, `arm span ${swing?.toExponential(2)} rad over 1.2 s held`);
+
+  // 3c. Every drain that happened while a flipper was in reach must have had a flipper touch first:
+  // the live form of defect 2, read off the world's own counters.
+  const live = await page.evaluate('({ drains: window.__probe?.drains ?? 0, blind: window.__probe?.drainWithoutTouch ?? 0, touches: window.__probe?.flipperTouches ?? 0 })');
+  check(
+    'no ball drains from the inlane untouched',
+    live.blind === 0,
+    `${live.blind} of ${live.drains} drains had no flipper contact (${live.touches} flipper touches)`,
+  );
+
   // 4. The overlays.
   await page.press('Escape');
   await page.delay(350);

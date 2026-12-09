@@ -188,12 +188,15 @@ export function stepBall(ball, table, dt, gravity, events) {
     }
   }
 
+  let onHeldFlipper = false;
   for (let i = 0; i < table.flippers.length; i += 1) {
     const flipper = table.flippers[i];
     const tipX = flipper.x + Math.cos(flipper.angle) * flipper.length;
     const tipY = flipper.y + Math.sin(flipper.angle) * flipper.length;
     const near = closestOnSegment(ball.x, ball.y, flipper.x, flipper.y, tipX, tipY);
     if (Math.hypot(ball.x - near.x, ball.y - near.y) >= ball.r + flipper.r) continue;
+    // A ball touching a held flipper is cradled, not wedged: the player is holding it there.
+    if (flipper.held) onHeldFlipper = true;
     const surface = {
       vx: -flipper.omega * (near.y - flipper.y),
       vy: flipper.omega * (near.x - flipper.x),
@@ -214,16 +217,23 @@ export function stepBall(ball, table, dt, gravity, events) {
   // A ball wedged in a pocket never drains, and the game would wait on it forever. Once it has rested,
   // or jittered inside one small circle, long enough the table shakes it: each shake throws it harder
   // and to the other side, and after SHAKE_LIMIT tries it is called lost. The direction comes from the
-  // ball's id and shake count, never a clock, so the same seed still replays the same game.
+  // ball's id and shake count, never a clock, so the same seed still replays the same game. A ball on a
+  // held flipper is the exception: it is exactly where the player is holding it, and shaking it off
+  // would take away the cradle, so it is neither shaken nor counted as wedged.
   const resting = Math.hypot(ball.vx, ball.vy) < REST_SPEED;
   const stalled = Math.hypot(ball.x - ball.stallX, ball.y - ball.stallY) < STALL_RADIUS;
-  ball.restTimer = resting ? ball.restTimer + dt : 0;
-  ball.stallTimer = stalled ? ball.stallTimer + dt : 0;
+  if (onHeldFlipper) {
+    ball.restTimer = 0;
+    ball.stallTimer = 0;
+  } else {
+    ball.restTimer = resting ? ball.restTimer + dt : 0;
+    ball.stallTimer = stalled ? ball.stallTimer + dt : 0;
+  }
   if (!stalled) {
     ball.stallX = ball.x;
     ball.stallY = ball.y;
   }
-  if (ball.restTimer >= REST_LIMIT || ball.stallTimer >= STALL_LIMIT) {
+  if (!onHeldFlipper && (ball.restTimer >= REST_LIMIT || ball.stallTimer >= STALL_LIMIT)) {
     ball.restTimer = 0;
     ball.stallTimer = 0;
     ball.shakes += 1;

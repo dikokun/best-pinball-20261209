@@ -16,22 +16,45 @@ function check(name, ok, detail = '') {
 
 const IDS = ['foundry', 'tidewater', 'orbital'];
 
-/** Drive a game, flipping only when `flip` says so; returns what happened. */
+/**
+ * Drive a game, flipping only when `flip` says so; returns what happened. The flipper is tapped, not
+ * pinned down: a ball is flipped when it is in reach of a flipper and the button has been up for a
+ * moment, which is how the game is played. Holding the button down used to work by accident, because
+ * the arm bounced off its stop and kept kicking a ball trapped on it; now that the arm holds dead on
+ * its stop, a held flipper is a cradle and never a shot.
+ */
 function play(id, seed, seconds = 400, flip = true) {
   const table = createMachine(machineFor(id));
   const world = createWorld(table, { random: createRandom(seed) });
   const rules = createRules(table);
   startGame(rules);
   const finished = [];
+  /** Steps left in the current tap, and how long the button must stay up between taps. */
+  let tap = 0;
+  let cooldown = 0;
   for (let i = 0; i < 240 * seconds; i += 1) {
     if (rules.phase === 'ready') {
       if (!world.balls.some((b) => b.state === 'pending')) spawnLaunchBall(world);
       plunge(world, world.balls.find((b) => b.state === 'pending'), 2200);
       beginBall(rules, 0.8);
     }
-    const live = world.balls.find((b) => b.state === 'live');
-    const held = flip && live && live.y > 500 && live.y < 660 && Math.abs(live.x - 288) < 260
-      ? (live.x < 288 ? { left: true, right: false } : { left: false, right: true })
+    const live = world.balls.filter((b) => b.state === 'live').sort((a, b2) => b2.y - a.y)[0];
+    if (!flip || !live) {
+      tap = 0;
+      cooldown = 0;
+    } else {
+      const inReach = live.y > 500 && live.y < 660 && Math.abs(live.x - 288) < 260;
+      if (tap > 0) tap -= 1;
+      else if (cooldown > 0) cooldown -= 1;
+      else if (inReach) {
+        // 125 ms down, 125 ms up: a tap that reaches the stop and comes back, as a player's finger does.
+        tap = 30;
+        cooldown = 30;
+      }
+    }
+    const side = live && live.x < 288 ? 'left' : 'right';
+    const held = tap > 0 && flip && live
+      ? { left: side === 'left', right: side === 'right' }
       : { left: false, right: false };
     const events = stepWorld(world, PHYSICS_STEP, held);
     for (const event of events) handleEvent(rules, event, world);

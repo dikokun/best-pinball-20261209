@@ -515,17 +515,29 @@ function draw() {
   publishProbe(drawn);
 }
 
+/** The game object itself, for a check that needs to read the table's own state (a flipper's angle). */
+window.__game = game;
+
 /** The window.__probe object: what a check reads to know the game is really running. */
 function publishProbe(drawn) {
   const rules = game.rules;
+  const world = game.world;
+  const flippers = world?.table?.flippers ?? [];
   window.__probe = {
     screen: game.screen,
     phase: rules?.phase ?? null,
     score: rules?.score ?? 0,
     ball: rules?.ball ?? 0,
-    launched: Boolean(game.world?.balls.some((ball) => ball.state === 'live' || ball.state === 'ramp' || ball.state === 'saucer')),
+    launched: Boolean(world?.balls.some((ball) => ball.state === 'live' || ball.state === 'ramp' || ball.state === 'saucer')),
     drawn: drawn.length,
     lastDrawText: `${drawn.join(' | ')} ${rules?.mode ? `${rules.mode.progress}/${rules.mode.goal}` : ''}`,
+    // The two things a playtest looks for: an arm that will not keep still under a held button, and a
+    // ball that leaves the table without a flipper ever touching it.
+    flipperAngles: flippers.map((flipper) => flipper.angle),
+    flipperOmegas: flippers.map((flipper) => flipper.omega),
+    flipperTouches: world?.table ? (world.flipperTouches ?? 0) : 0,
+    drainWithoutTouch: world ? (world.drainWithoutTouch ?? 0) : 0,
+    drains: world?.table ? (world.drains ?? 0) : 0,
   };
 }
 

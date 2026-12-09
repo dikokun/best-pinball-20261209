@@ -43,6 +43,16 @@ export const BOUNDS = {
 /** Where a new ball rests, and how hard the plunger can throw it. */
 export const LAUNCH = { x: 527, y: 672, minSpeed: 1450, maxSpeed: 2350 };
 
+/**
+ * The inlane rails, as numbers. `startY` is the height they leave the side walls at; the rail bends
+ * off that straight line to end with its top surface on the flipper's face `along` up the arm (a third
+ * of the flipper's 82 units), where the ball sits `seat` from the arm's axis. `endR` is the rail's own
+ * radius at its tip, and `bend`/`tail` shape the bend: how far it holds the old line before turning,
+ * and how far back from the end it has finished turning. Measured against the physics: with these, a
+ * ball arriving at any inlane speed lands on the face at 20-50 units, always toward the tip.
+ */
+const INLANE = { startY: 470, along: 20, seat: 20.5, endR: 5, bend: 60, tail: 46, steps: 14 };
+
 /** The geometry kit a machine's build function is handed, so a machine file imports nothing. */
 export const KIT = {
   arc,
@@ -63,6 +73,47 @@ export const KIT = {
   launch: LAUNCH,
   bounds: BOUNDS,
 };
+
+/**
+ * One inlane rail, as the segments of the shared chassis. The rail runs from the side wall down the
+ * line the old straight rail took, then bends onto the flipper's own line and stops with its top
+ * surface level with the flipper's face (`INLANE.along` up the arm), so a ball rolls off the rail and
+ * straight onto the flipper with no step and no gap to fall through. `side` is -1 for the left rail.
+ */
+function inlaneRail(bounds, side) {
+  const start = side === -1 ? { x: bounds.left, y: INLANE.startY } : { x: bounds.laneInner, y: INLANE.startY };
+  // The straight run's aim, as the old rail had it, and the flipper's own frame.
+  const aim = side === -1 ? { x: bounds.centreX - bounds.flipperSpan + 44, y: 584 } : { x: bounds.centreX + bounds.flipperSpan - 44, y: 584 };
+  const pivot = { x: bounds.centreX + side * bounds.flipperSpan, y: bounds.flipperY };
+  const arm = { x: -side * Math.cos(bounds.restAngle), y: Math.sin(bounds.restAngle) };
+  const normal = { x: -side * Math.sin(bounds.restAngle), y: -Math.cos(bounds.restAngle) };
+  // The end: the rail's body sits inside the flipper's own body, so its top surface is level with the
+  // flipper's face and a ball rolling off it is already seated on the flipper.
+  const endPerp = bounds.flipperR - INLANE.endR;
+  const end = {
+    x: pivot.x + arm.x * INLANE.along + normal.x * endPerp,
+    y: pivot.y + arm.y * INLANE.along + normal.y * endPerp,
+  };
+  const aimLength = Math.hypot(aim.x - start.x, aim.y - start.y);
+  const run = { x: (aim.x - start.x) / aimLength, y: (aim.y - start.y) / aimLength };
+  const control1 = { x: start.x + run.x * INLANE.bend, y: start.y + run.y * INLANE.bend };
+  const control2 = { x: end.x - arm.x * INLANE.tail, y: end.y - arm.y * INLANE.tail };
+  const parts = [];
+  let previous = start;
+  for (let i = 1; i <= INLANE.steps; i += 1) {
+    const t = i / INLANE.steps;
+    const u = 1 - t;
+    const point = {
+      x: u * u * u * start.x + 3 * u * u * t * control1.x + 3 * u * t * t * control2.x + t * t * t * end.x,
+      y: u * u * u * start.y + 3 * u * u * t * control1.y + 3 * u * t * t * control2.y + t * t * t * end.y,
+    };
+    // The radius tapers to the end, so the rail's top surface stays on the flipper's face.
+    const radius = 9 + (INLANE.endR - 9) * t;
+    parts.push(wall(previous.x, previous.y, point.x, point.y, radius, 0.22));
+    previous = point;
+  }
+  return parts;
+}
 
 /** The shared cabinet, lane, orbit, funnels, slingshots and flippers, added to `table`. */
 function addChassis(table) {
@@ -94,10 +145,10 @@ function addChassis(table) {
     }),
   );
 
-  // The two inlane rails: from each side rail down over the middle of that flipper's face, so a ball
-  // is delivered onto the flipper and rolls toward its tip instead of settling at the pivot.
-  table.walls.push(wall(b.left, 470, 236, 584, 9, 0.22));
-  table.walls.push(wall(b.laneInner, 470, 340, 584, 9, 0.22));
+  // The two inlane rails: from each side rail, down and along the flipper's own line, ending with
+  // their top surface on the flipper's face at the base third. See inlaneRail for why the end curls.
+  table.walls.push(...inlaneRail(b, -1));
+  table.walls.push(...inlaneRail(b, 1));
 
   // The slingshots, nested above the funnels. Each rubber stops short of the funnel rail and leaves a
   // ball-wide gap open on both sides: an end reaching the rail made a wedge no flip could reach.

@@ -5,8 +5,12 @@ const RISE_ACCEL = 210;
 const FALL_ACCEL = 135;
 /** The most the arm turns, radians a second, and so the most speed it can hand a ball. */
 const MAX_OMEGA = 34;
-/** How far past its stop the arm may be pushed by momentum before it gives up, radians. */
-const OVERRUN = 0.05;
+/**
+ * How hard the arm sheds speed as it nears its target, radians a second squared. The arm is allowed
+ * at most sqrt(2 * BRAKE_ACCEL * remaining angle), which is the speed it can still stop from before
+ * the stop, so it arrives at its target with nothing left to carry it past.
+ */
+const BRAKE_ACCEL = 1400;
 
 /**
  * One flipper. `x`, `y` is the pivot; `down` is its resting angle and `up` its raised angle, in
@@ -36,26 +40,35 @@ export function stepFlipper(flipper, held, dt) {
   flipper.held = held;
   const target = held ? flipper.up : flipper.down;
   const delta = target - flipper.angle;
-  if (Math.abs(delta) > 1e-4) {
-    const accel = held ? RISE_ACCEL : FALL_ACCEL;
-    flipper.omega += Math.sign(delta) * accel * dt;
-  } else {
-    flipper.omega *= 0.55;
-  }
-  flipper.omega = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, flipper.omega));
-  flipper.angle += flipper.omega * dt;
+  const dir = delta > 0 ? 1 : delta < 0 ? -1 : 0;
 
-  // The stops: the arm may swing a little past its target (a springy rubber stop) and then must not
-  // keep accelerating away from where it is meant to be.
-  const low = Math.min(flipper.down, flipper.up) - OVERRUN;
-  const high = Math.max(flipper.down, flipper.up) + OVERRUN;
-  if (flipper.angle < low) {
-    flipper.angle = low;
-    if (flipper.omega < 0) flipper.omega *= -0.2;
-  } else if (flipper.angle > high) {
-    flipper.angle = high;
-    if (flipper.omega > 0) flipper.omega *= -0.2;
+  if (dir === 0) {
+    // Already on the stop: the arm is dead there, so nothing accelerates it off again.
+    flipper.angle = target;
+    flipper.omega = 0;
+  } else {
+    const accel = held ? RISE_ACCEL : FALL_ACCEL;
+    // The button may change mid-swing; omega then points away from the new target and this same
+    // term brakes it before it turns around.
+    let omega = flipper.omega + dir * accel * dt;
+    if (omega * dir > 0) {
+      // Brake on the way in, so the arm arrives at its stop instead of slamming into it: the fastest
+      // it may travel is what it can still shed over the angle left, and never more than MAX_OMEGA.
+      const arrival = Math.sqrt(2 * BRAKE_ACCEL * Math.abs(delta));
+      omega = dir * Math.min(Math.abs(omega), Math.min(MAX_OMEGA, arrival));
+    } else {
+      omega = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, omega));
+    }
+    flipper.angle += omega * dt;
+    if ((target - flipper.angle) * dir <= 0) {
+      // The stop. The arm lands on it and holds: no reflection, so a held button cannot set the arm
+      // buzzing against the stop and micro-kick a ball trapped on it.
+      flipper.angle = target;
+      omega = 0;
+    }
+    flipper.omega = omega;
   }
+
   if (flipper.glow > 0) flipper.glow = Math.max(0, flipper.glow - dt * 3.2);
   if (flipper.flash > 0) flipper.flash = Math.max(0, flipper.flash - dt * 4);
 }

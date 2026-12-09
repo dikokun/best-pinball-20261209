@@ -31,6 +31,14 @@ export function createWorld(table, { random } = {}) {
     events: [],
     launchSpeed: LAUNCH.minSpeed,
     time: 0,
+    /** How many balls a flipper has struck, and how many have left the table. The pair the checks use
+     *  to tell "the inlane handed it over" from "it slipped away unplayable". */
+    flipperTouches: 0,
+    drains: 0,
+    /** Drains of a ball that never touched a flipper, since it last left the plunger lane. */
+    drainWithoutTouch: 0,
+    /** Per ball: whether a flipper has touched it since it was last launched. */
+    touched: new WeakSet(),
     /** The id the next ball will be given. */
     nextId: 1,
     /** 1 normally; a gimmick may reverse it (-1) or lighten it (0.58). */
@@ -48,6 +56,7 @@ export function spawnLaunchBall(world) {
   const ball = createBall(LAUNCH.x, LAUNCH.y, world.nextId);
   world.nextId += 1;
   ball.state = 'pending';
+  world.touched.delete(ball);
   world.balls.push(ball);
   return ball;
 }
@@ -182,6 +191,15 @@ export function stepWorld(world, dt, flipperHeld) {
 
     stepBall(ball, table, dt, GRAVITY * world.gravityScale, events);
 
+    // Record what the ball did on this step, for the checks: a flipper it struck, and a ball that left
+    // the table before any flipper ever touched it (the inlane slipping it away unplayable).
+    for (const event of events) {
+      if (event.type === 'flipper') {
+        world.flipperTouches += 1;
+        world.touched.add(ball);
+      }
+    }
+
     // A ball in the launch lane that has come to rest rolls back onto the plunger and is fired again.
     // It is NOT set back to 'pending': a pending ball is only ever launched from the ready phase, so
     // a ball that wandered into the lane mid-ball would leave the game waiting on a ball nobody can
@@ -253,6 +271,8 @@ export function stepWorld(world, dt, flipperHeld) {
       events.push({ type: 'drain', ball, x: ball.x, y: ball.y });
       world.balls.splice(index, 1);
       ball.state = 'dead';
+      world.drains += 1;
+      if (!world.touched.has(ball)) world.drainWithoutTouch += 1;
       continue;
     }
 
@@ -260,6 +280,8 @@ export function stepWorld(world, dt, flipperHeld) {
     if (ball.state === 'dead') {
       events.push({ type: 'drain', ball, x: ball.x, y: ball.y });
       world.balls.splice(index, 1);
+      world.drains += 1;
+      if (!world.touched.has(ball)) world.drainWithoutTouch += 1;
     }
   }
 
