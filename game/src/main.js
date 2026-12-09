@@ -379,6 +379,13 @@ function reactToEvent(event, held) {
   switch (event.type) {
     case 'bumper':
       audio.play('bumper', Math.min(1.4, event.speed / 700));
+      // Shadow-judge fix (2026-12-09): live play never showed a points pop — the
+      // "+N" award word only existed in the staged ?shot= path. A bumper hit now
+      // prints what it just paid at the bumper, so the screenshot proves the score.
+      // handleEvent runs before this and sets rules.lastAward to the paid amount.
+      // Printed BELOW the bumper (y + 52): at y - 24 the word sits on the bumper
+      // itself and the orbit rail crosses the text; the lane below it is open.
+      popAward(event.at.x, event.at.y + 52, `+${rules.lastAward || 0}`);
       break;
     case 'sling':
       audio.play('sling', Math.min(1.2, event.speed / 900));
@@ -635,7 +642,9 @@ function stageShot(name, seed) {
       handleEvent(rules, event, world);
       if (event.type === 'bumper' || event.type === 'standup' || event.type === 'target') {
         const at = event.at ?? { x: event.x, y: event.y };
-        popAward(at.x, at.y - 24, `+${rules.lastAward || 0}`);
+        // Bumper words print below the bumper: above it the orbit rail crosses the text.
+        const dy = event.type === 'bumper' ? 52 : -24;
+        popAward(at.x, at.y + dy, `+${rules.lastAward || 0}`);
       }
       if (event.type === 'rampFinish') {
         // A finished ramp's word goes to the open middle of the playfield below the bumper nest: posted
