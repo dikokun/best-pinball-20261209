@@ -4,7 +4,7 @@ Three themed pinball machines in plain static browser files, a make.fun `best-pi
 
 ## Status
 
-Updated 2026-12-09. Works: all three machines play to game over, every mode finishes, the wizard opens, multiballs and the skill shot pay, the mods screen works, the hall's printed keys (A / D, ← / →) move the choice, and `test/table.mjs` plus `test/e2e.mjs` pass. Open: the dossier text cap (163,840 bytes) still cuts 6 source files, 36,600 bytes, because `game/` is 197 KB of code; the cut is reported on stderr by `main.ts`. `browser_local_open` timed out twice against a live `serve.ts` when last tried, so the browser checks ran through playwright-core instead.
+Updated 2026-12-09. Works: all three machines play to game over, every mode finishes, the wizard opens, multiballs and the skill shot pay, the mods screen works, the hall's printed keys (A / D, ← / →) move the choice, and `test/table.mjs` plus `test/e2e.mjs` pass. Open: the dossier text cap (163,840 bytes) cuts 6 source files, 36,600 bytes, because `game/` is 197 KB of code (reported on stderr by `main.ts`); `browser_local_open` timed out against a live `serve.ts`, so the browser check drives Chromium over DevTools itself.
 
 ## Run
 
@@ -13,7 +13,7 @@ Updated 2026-12-09. Works: all three machines play to game over, every mode fini
     node test/e2e.mjs                 # drives the real page in Chromium
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # writes out/dossier.json
 
-`test/e2e.mjs` needs `CHROME` and `PLAYWRIGHT` set to a Chromium binary and playwright-core's entry point.
+`test/e2e.mjs` imports nothing outside Node's standard library: it launches a Chromium and speaks the DevTools protocol to it over Node's built-in `WebSocket`. `CHROME` may name another Chromium binary (a path to a program, never a module); without it the default is the playwright cache binary. It writes its three screenshots to `$TMPDIR/lit-playfield-e2e/`.
 
 ## Map
 
