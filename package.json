@@ -1,0 +1,12 @@
+{
+  "name": "lit-playfield",
+  "private": true,
+  "type": "module",
+  "description": "Lit Playfield: three pinball machines, a plain static browser game and a make.fun entry.",
+  "scripts": {
+    "start": "node serve.ts",
+    "build": "node main.ts",
+    "test": "node test/table.mjs",
+    "test:e2e": "node test/e2e.mjs"
+  }
+}

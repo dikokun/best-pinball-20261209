@@ -1,61 +1,180 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+// Every tuning number and every palette, in one place.
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
-
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
+/** The table's own coordinate space. */
+export const TABLE = {
+  width: 576,
+  height: 720,
+  /** Below this line the ball has left the table: the drain. */
+  drainY: 716,
+  /** Where a new ball rests in the launch lane, waiting for the plunger. */
+  launchX: 531,
+  launchY: 682,
 };
 
-export const LIVES = 3;
+/** The one canvas the whole game is drawn on, at its logical size (16:9). */
+export const CANVAS = { width: 1280, height: 720 };
 
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
+/** Where the playfield rectangle sits on the canvas, and the speaker panel beside it. */
+export const VIEW = {
+  playfield: { x: 46, y: 0, scale: 1 },
+  panel: { x: 660, y: 14, width: 592, height: 692 },
 };
 
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
+/** Physics: 240 fixed steps a second, whatever the display's rate is. */
+export const PHYSICS_HZ = 240;
+export const PHYSICS_STEP = 1 / PHYSICS_HZ;
+/** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped. */
+export const MAX_FRAME = 0.2;
+/** Downward acceleration, table units a second squared: a drop across the table takes ~0.9 s. */
+export const GRAVITY = 1520;
+/** Balls in a game: three, or four once the extra-ball mod is fitted. */
+export const BALLS_PER_GAME = 3;
+/** Balls a multiball adds at once. */
+export const MULTIBALL_BALLS = 2;
+/** Seconds of ball save at the start of a ball, and at the start of a multiball. */
+export const BALL_SAVE_SECONDS = 9;
+
+/** The rule timers, in seconds. */
+export const TIMING = {
+  mission: 40,
+  hurryUp: 14,
+  combo: 5,
+  jackpotWindow: 20,
+  skillShot: 3.2,
+  plungerCharge: 1.1,
+  screenFade: 0.32,
+  ballIntro: 1.1,
 };
 
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
-
-export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+/** What each shot is worth before multipliers. */
+export const SCORE = {
+  bumper: 350,
+  bumperMax: 4200,
+  letter: 1500,
+  letterBank: 15000,
+  drop: 2500,
+  dropBank: 20000,
+  sling: 150,
+  ramp: 8000,
+  orbit: 6000,
+  standup: 900,
+  skillShot: 30000,
+  jackpot: 75000,
+  superJackpot: 200000,
+  missionStep: 5000,
+  missionComplete: 50000,
+  multiballStart: 35000,
+  wizard: 350000,
+  bonusPer: 900,
 };
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+/** Points at which an extra ball is awarded, once each. */
+export const EXTRA_BALL_AT = [175000, 600000];
+/** The end-of-ball bonus: a base, plus this much for each thing lit or completed. */
+export const BONUS_BASE = 8000;
 
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+/**
+ * The three machines. `art` names the painter motif the playfield is drawn from; `word` is the
+ * four letters its standup bank spells; every table plays the same toys with its own numbers.
+ */
+export const THEMES = [
+  {
+    id: 'foundry',
+    name: 'Molten Foundry',
+    tagline: 'Pour the metal. Break the mould.',
+    place: 'Number Four Casting Hall',
+    blurb: 'Pour the furnace, strike the anvil and crack the mould before the pour sets.',
+    word: 'FIRE',
+    wordLamp: 'FURNACE AT FULL POUR',
+    art: 'foundry',
+    missionNames: ['Pour the Ladle', 'Strike the Anvil', 'Crack the Mould'],
+    missionGoals: ['Hit the bumpers 9 times', 'Shoot the ladle ramp 3 times', 'Drop all 3 mould plates'],
+    bg: '#170c07',
+    deep: '#26140d',
+    surface: '#3d1f15',
+    plate: '#552c1b',
+    edge: '#0b0503',
+    metal: '#96745f',
+    metalLight: '#f0d8c6',
+    accent: '#ff7a29',
+    accentDeep: '#a8330a',
+    hot: '#ffd166',
+    cool: '#6fdcf0',
+    text: '#fff6ee',
+    dim: '#c8a897',
+    lampOff: '#4d2c21',
+    lampOn: '#ffae4d',
+    shadow: 'rgba(0,0,0,0.55)',
+  },
+  {
+    id: 'tidewater',
+    name: 'Tidewater Reef',
+    tagline: 'Dive the wreck. Ring the bell.',
+    place: 'The Bell Buoy wreck, forty fathoms down',
+    blurb: 'Chart the trench, ring the sunken bell and raise the pearl before the tide turns.',
+    word: 'TIDE',
+    wordLamp: 'THE BELL IS RINGING',
+    art: 'reef',
+    missionNames: ['Chart the Trench', 'Ring the Bell', 'Raise the Pearl'],
+    missionGoals: ['Hit the bumpers 9 times', 'Shoot the trench ramp 3 times', 'Drop all 3 hatch plates'],
+    bg: '#04161c',
+    deep: '#082731',
+    surface: '#0e3d47',
+    plate: '#14515c',
+    edge: '#02161b',
+    metal: '#58909a',
+    metalLight: '#d4f5f1',
+    accent: '#3ce0c2',
+    accentDeep: '#0d6b68',
+    hot: '#ffe7a3',
+    cool: '#8fc4ff',
+    text: '#eefcff',
+    dim: '#a2c9cc',
+    lampOff: '#123239',
+    lampOn: '#5ef0cf',
+    shadow: 'rgba(0,0,0,0.5)',
+  },
+  {
+    id: 'orbital',
+    name: 'Orbital Nine',
+    tagline: 'Keep the station spinning.',
+    place: 'Ring Station, low orbit',
+    blurb: 'Dock the freighters, align the ring and fire the jump drive before the hull gives.',
+    word: 'STAR',
+    wordLamp: 'JUMP DRIVE ARMED',
+    art: 'orbital',
+    missionNames: ['Dock the Freighter', 'Align the Ring', 'Fire the Drive'],
+    missionGoals: ['Hit the bumpers 9 times', 'Shoot the docking ramp 3 times', 'Drop all 3 clamp plates'],
+    bg: '#08081c',
+    deep: '#101030',
+    surface: '#1c1c46',
+    plate: '#272759',
+    edge: '#04040e',
+    metal: '#6f74a0',
+    metalLight: '#e6e9ff',
+    accent: '#ff5fa2',
+    accentDeep: '#7d1749',
+    hot: '#ffe066',
+    cool: '#63a8ff',
+    text: '#f4f5ff',
+    dim: '#a9acd2',
+    lampOff: '#262657',
+    lampOn: '#ff7bb4',
+    shadow: 'rgba(0,0,0,0.55)',
+  },
+];
+
+/** The theme with this id, or the first machine. */
+export function themeById(id) {
+  return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
+}
+
+/** Font stacks: one display face, one body face, one for the numbers on the backglass. */
+export const FONT = {
+  display: '"Liberation Sans", "Arial Narrow", "Helvetica Neue", Arial, sans-serif',
+  body: '"Liberation Sans", "Helvetica Neue", Arial, sans-serif',
+  mono: '"Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace',
+};
+
+/** Where the per-table best scores and the last machine played are kept (this browser only). */
+export const STORE_KEY = 'lit-playfield.v2';

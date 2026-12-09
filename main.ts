@@ -39,10 +39,14 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  // buildDossier cuts the text at the cap and says so in its last line. That line is easy to miss, and
+  // the cut sources are exactly the ones the judge then never sees, so say it on stderr in so many
+  // words. buildDossier answers a Uint8Array (a Buffer only in some runtimes), so decode it as UTF-8:
+  // a latin1 read mangles the multi-byte characters and the marker never matches.
+  const cut = /\[Cut at \d+ bytes: ([^\]]+)\]/.exec(new TextDecoder('utf8').decode(dossier));
+  if (cut) process.stderr.write(`main.ts: WARNING the dossier's text is over its cap and was cut: ${cut[1]}. Those source files stay out of what the judge reads.\n`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The

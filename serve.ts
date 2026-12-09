@@ -11,7 +11,9 @@ const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
 const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const requested = portIndex === -1 ? 8080 : Number(args[portIndex + 1]);
-const port = Number.isInteger(requested) && requested > 0 && requested < 65536 ? requested : 8080;
+// 0 is allowed: the system then picks a free port, which is what a check script wants so it never
+// collides with a server already running on this machine.
+const port = Number.isInteger(requested) && requested >= 0 && requested < 65536 ? requested : 8080;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -67,6 +69,8 @@ createServer((request, response) => {
     'cache-control': 'no-store',
   });
   createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => {
-  console.log(`game/ is on http://localhost:${port}`);
+}).listen(port, '127.0.0.1', function reportPort() {
+  // With --port 0 the system picked the port, so print the one actually bound.
+  const bound = this.address().port;
+  console.log(`game/ is on http://localhost:${bound}`);
 });
