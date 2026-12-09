@@ -178,7 +178,9 @@ function handleActions() {
   const theme = currentTheme();
 
   if (game.showMods) {
-    if (actions & (ACTION_MODS | ACTION_QUIT)) {
+    // The mods footer prints "M or ESC TO GO BACK", so both close it here, and Q does too because the
+    // pause card invites Q to leave. Anything the footer names must do what it says.
+    if (actions & (ACTION_MODS | ACTION_QUIT | ACTION_PAUSE)) {
       game.showMods = false;
       saveProfile(profile);
     }
@@ -237,6 +239,12 @@ function handleActions() {
   }
 
   if (game.screen === SCREEN_OVER) {
+    // The card prints "ESC back to the hall", so Escape does that here, exactly as Q does: the same
+    // action ACTION_PAUSE carries is the card's Escape, and the card's promise is what the key does.
+    if (actions & (ACTION_QUIT | ACTION_PAUSE)) {
+      game.screen = SCREEN_SELECT;
+      return;
+    }
     if (actions & ACTION_MODS) {
       game.showMods = true;
       return;
@@ -255,10 +263,6 @@ function handleActions() {
     if (actions & ACTION_NEXT) {
       game.screen = SCREEN_SELECT;
       chooseMachine(1);
-      return;
-    }
-    if (actions & ACTION_QUIT) {
-      game.screen = SCREEN_SELECT;
       return;
     }
     if (actions & ACTION_START) {
@@ -487,7 +491,6 @@ function draw() {
   const rules = game.rules;
   const state = {
     screen: game.screen,
-    showMods: false,
     theme: game.table.theme,
     table: game.table,
     balls: game.world?.balls ?? [],
@@ -525,6 +528,7 @@ function publishProbe(drawn) {
   const flippers = world?.table?.flippers ?? [];
   window.__probe = {
     screen: game.screen,
+    showMods: Boolean(game.showMods),
     phase: rules?.phase ?? null,
     score: rules?.score ?? 0,
     ball: rules?.ball ?? 0,
@@ -577,6 +581,16 @@ function runShot(name) {
   const scene = stageShot(name, seed);
   game.screen = scene.screen;
   game.selected = scene.selected ?? 0;
+  // `?live=1` stages the scene and then hands it to the real loop, so a check can drive the screen it
+  // landed on (the over card, say) with real key presses. Without it a scene paints and stops, which
+  // is all a screenshot needs.
+  if (new URLSearchParams(window.location.search).get('live') === '1') {
+    requestAnimationFrame((now) => {
+      game.last = now;
+      requestAnimationFrame(frame);
+    });
+    return;
+  }
   let painted = 0;
   function paint() {
     draw();

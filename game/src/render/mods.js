@@ -176,7 +176,7 @@ export function paintPause(ctx, width, height, theme) {
     ['ESC', 'resume'],
     ['TAB', 'change machine'],
     ['M', 'table mods'],
-    ['Q', 'quit to title'],
+    ['Q', 'back to the hall'],
   ];
   lines.forEach(([key, what], index) => {
     const ly = y + 104 + index * 26;

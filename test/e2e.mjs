@@ -155,6 +155,7 @@ const KEYS = {
   KeyA: { key: 'a', vk: 65, text: 'a' },
   KeyD: { key: 'd', vk: 68, text: 'd' },
   KeyM: { key: 'm', vk: 77, text: 'm' },
+  KeyQ: { key: 'q', vk: 81, text: 'q' },
   Escape: { key: 'Escape', vk: 27 },
   ArrowLeft: { key: 'ArrowLeft', vk: 37 },
   ArrowRight: { key: 'ArrowRight', vk: 39 },
@@ -360,7 +361,49 @@ try {
   await page.press('Escape');
   await page.delay(300);
 
-  // 5. The shot scenes, which are what the screenshots are taken from.
+  // 5. The game-over card's Escape. The card prints "ESC back to the hall", so Escape must return to
+  // the machine-select screen exactly as Q does there. The scene is staged and then handed to the real
+  // loop (`?live=1`), so this drives the live screen with a real key press.
+  await page.goto(`${served.url}/?shot=end&seed=1&live=1`);
+  const atOver = await page.waitForFunction('window.__probe?.screen === "over"', 30000);
+  check('the over card is on screen', atOver, await page.evaluate('window.__probe?.screen ?? "no probe"'));
+  await page.press('Escape');
+  await page.delay(400);
+  const afterEscape = await page.evaluate('window.__probe?.screen ?? "no probe"');
+  check('ESC on the over card returns to the hall', afterEscape === 'select', `screen is "${afterEscape}"`);
+
+  // Q does the same thing there, which is the behaviour Escape now matches.
+  await page.goto(`${served.url}/?shot=end&seed=1&live=1`);
+  await page.waitForFunction('window.__probe?.screen === "over"', 30000);
+  await page.press('KeyQ');
+  await page.delay(400);
+  const afterQ = await page.evaluate('window.__probe?.screen ?? "no probe"');
+  check('Q on the over card returns to the hall', afterQ === 'select', `screen is "${afterQ}"`);
+
+  // The pause card prints ESC resume, so Escape on it must resume; and it prints M table mods, whose
+  // footer invites ESC back, so Escape must leave the mods screen rather than strand the player.
+  await page.goto(`${served.url}/`);
+  await page.delay(400);
+  await page.press('Space');
+  await page.waitForFunction('window.__probe?.screen === "play"', 20000);
+  await page.press('Escape');
+  await page.delay(300);
+  const paused = await page.evaluate('window.__probe?.screen ?? "no probe"');
+  check('ESC pauses a running machine', paused === 'paused', `screen is "${paused}"`);
+  await page.press('Escape');
+  await page.delay(300);
+  const resumed = await page.evaluate('window.__probe?.screen ?? "no probe"');
+  check('ESC on the pause card resumes', resumed === 'play', `screen is "${resumed}"`);
+  await page.press('KeyM');
+  await page.delay(300);
+  const modsOpen = await page.evaluate('window.__probe?.showMods === true');
+  await page.press('Escape');
+  await page.delay(300);
+  const modsClosed = await page.evaluate('window.__probe?.showMods === false');
+  check('the mods screen opens on M', modsOpen, modsOpen ? 'open' : 'M did not open it');
+  check('ESC closes the mods screen, as its footer prints', modsOpen && modsClosed, !modsOpen ? 'never opened' : modsClosed ? 'closed' : 'still open');
+
+  // 6. The shot scenes, which are what the screenshots are taken from.
   for (const shot of shots) {
     await page.goto(`${served.url}/?shot=${shot}&seed=1`);
     const ready = await page.waitForFunction('window.__shotReady === true', 30000);
