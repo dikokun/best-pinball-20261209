@@ -594,9 +594,9 @@ function stepBall(b, dt) {
     }
     return;
   }
-  if (Math.hypot(b.vx, b.vz) < 3 && b.z < 30) {   // stuck-ball rescue: shake it loose
+  if (Math.hypot(b.vx, b.vz) < 9 && b.z < 30) {   // stuck-ball rescue: shake it loose
     b.stuckT = (b.stuckT || 0) + dt;
-    if (b.stuckT > 1.6) { b.stuckT = 0; b.vx = (b.x < 0 ? 1 : -1) * 22; b.vz = -30; say('BALL SEARCH'); beep(440, 0.12, 'square', 0.07); }
+    if (b.stuckT > 1.0) { b.stuckT = 0; b.x = 0; b.z = 18; b.vx = 6; b.vz = -34; say('BALL SEARCH'); beep(440, 0.12, 'square', 0.07); }
   } else b.stuckT = 0;
   if (b.x > 22.2 && b.z > 18 && b.vz > -6) {   // ball fell back into the launch lane: re-seat on the plunger
     b.state = 'lane'; b.x = 25.3; b.z = 31.5; b.vx = 0; b.vz = 0;
