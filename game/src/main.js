@@ -836,6 +836,21 @@ addEventListener('keydown', (e) => {
     else if (state.screen === 'play') { state.plunging = true; state.plunge = 0; }
   }
 });
+addEventListener('mousedown', (e) => {
+  if (state.screen === 'attract' || state.screen === 'over') { startGame(); return; }
+  if (state.balls.some((x) => x.state === 'lane')) { state.plunging = true; state.plunge = 0.7; }
+  else setAction(e.clientX < innerWidth / 2 ? 'flipL' : 'flipR', true);
+});
+addEventListener('mouseup', (e) => {
+  if (state.plunging) {
+    state.plunging = false;
+    const b = state.balls.find((x) => x.state === 'lane');
+    if (b) { b.state = 'live'; b.vz = -124; b.vx = 0; beep(650, 0.12, 'triangle'); }
+    state.plunge = 0;
+  }
+  setAction('flipL', false); setAction('flipR', false);
+  void e;
+});
 addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   keys[k] = false;
