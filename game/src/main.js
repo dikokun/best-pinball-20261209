@@ -61,7 +61,7 @@ const bumpers = [
   { x: 0, z: -24, r: 3.5 }, { x: -16, z: -16, r: 3.3 }, { x: 16, z: -16, r: 3.3 },
   { x: -16, z: 1, r: 3.3 }, { x: 16, z: 1, r: 3.3 },
 ].map((b) => ({ ...b, flash: 0 }));
-const letters = 'HOARD'.split('').map((ch, i) => ({ ch, x: -19 + i * 9.5, z: -6.5, r: 2.0 }));
+const letters = 'HOARD'.split('').map((ch, i) => ({ ch, x: -19 + i * 9.5, z: -6.5, r: 2.6 }));
 const drops = [];
 for (const sx of [-20.6, 20.6]) for (let i = 0; i < 3; i++) {
   drops.push({ x: sx, z: 8 + i * 5, r: 1.7, down: false, flash: 0, bank: sx < 0 ? 0 : 1 });
@@ -151,7 +151,7 @@ artTex.repeat.set(0.72, 1);
 artTex.offset.set(0.14, 0);
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(W2 * 2, L2 * 2),
-  new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.55, metalness: 0.08 }),
+  new THREE.MeshStandardMaterial({ map: artTex, color: 0x8a6a55, roughness: 0.6, metalness: 0.05 }),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
@@ -228,7 +228,7 @@ function glyphTexture(ch, lit) {
   g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
   g.strokeStyle = lit ? '#ffffff' : '#ff8c1a'; g.lineWidth = 7; g.stroke();
   g.fillStyle = lit ? '#123' : '#9fd8ea';
-  g.font = '900 72px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '900 84px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(ch, 64, 68);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -248,7 +248,7 @@ letters.forEach((L, i) => {
 });
 // drop targets
 for (const d of drops) {
-  d.mat = new THREE.MeshStandardMaterial({ color: 0x37e08b, emissive: 0x0f7a4d, emissiveIntensity: 0.9, roughness: 0.35 });
+  d.mat = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0x996600, emissiveIntensity: 0.9, roughness: 0.35 });
   const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 0.9), d.mat);
   box.position.set(d.x, 1.7, d.z);
   box.castShadow = true;
@@ -281,7 +281,7 @@ const crown = new THREE.Group();
     gem.position.set(Math.cos(a) * 2.65, 0, Math.sin(a) * 2.65);
     crown.add(gem);
   }
-  crown.scale.setScalar(1.45); crown.position.set(scoop.x, 6.4, scoop.z);
+  crown.scale.setScalar(1.1); crown.position.set(scoop.x, 7.6, scoop.z);
   table.add(crown);
 }
 // spinner: pink cross on a post
@@ -307,7 +307,7 @@ for (const s of slings) {
   const shape = new THREE.Shape();
   shape.moveTo(s.ax, -s.az); shape.lineTo(s.bx, -s.bz);
   shape.lineTo(s.bx - s.nx * 3.4, -(s.bz - s.nz * 3.4)); shape.closePath();
-  s.mat = new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0x661111, emissiveIntensity: 1.0 });
+  s.mat = new THREE.MeshStandardMaterial({ color: 0x7a1408, emissive: 0xe62e1b, emissiveIntensity: 0.55 });
   const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.6, bevelEnabled: false }), s.mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 1.6;
@@ -317,18 +317,21 @@ for (const s of slings) {
 // ramps: translucent tubes sweeping over the field
 for (const r of ramps) {
   const dir = r.mouth.x < 0 ? 1 : -1;
+  const sx = r.mouth.x < 0 ? -1 : 1;
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(r.mouth.x, 1.4, r.mouth.z + 3),
-    new THREE.Vector3(r.mouth.x - dir * 2, 4.2, r.mouth.z - 6),
-    new THREE.Vector3(dir * 6, 6.4, -14),
-    new THREE.Vector3(-dir * 14, 5.2, -2),
-    new THREE.Vector3(r.exit.x, 2.2, r.exit.z - 5),
+    new THREE.Vector3(sx * 21, 4.0, r.mouth.z - 8),
+    new THREE.Vector3(sx * 23.5, 6.0, -16),
+    new THREE.Vector3(sx * 20, 5.4, -27),
+    new THREE.Vector3(sx * 8, 4.6, -31),
+    new THREE.Vector3(-sx * 10, 3.4, -29),
+    new THREE.Vector3(r.exit.x, 2.0, r.exit.z - 6),
     new THREE.Vector3(r.exit.x, 1.4, r.exit.z),
   ]);
   r.curve = curve;
   const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.45, 14, false),
     new THREE.MeshStandardMaterial({
-      color: 0xff7a1a, transparent: true, opacity: 0.26, roughness: 0.15,
+      color: 0xff7a1a, transparent: true, opacity: 0.38, roughness: 0.15,
       metalness: 0.1, emissive: 0x883300, emissiveIntensity: 0.9, side: THREE.DoubleSide,
     }));
   tube.castShadow = true;
@@ -342,7 +345,7 @@ for (const r of ramps) {
 for (const f of flippers) {
   const grp = new THREE.Group();
   const bat = new THREE.Mesh(new THREE.CapsuleGeometry(f.r, f.len - f.r * 2, 6, 14),
-    new THREE.MeshStandardMaterial({ color: 0xffd7ea, emissive: 0xe62e1b, emissiveIntensity: 0.45, roughness: 0.3 }));
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe62e1b, emissiveIntensity: 0.25, roughness: 0.3 }));
   bat.rotation.z = Math.PI / 2;
   bat.position.x = f.len / 2;
   bat.castShadow = true;
