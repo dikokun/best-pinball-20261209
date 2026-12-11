@@ -284,6 +284,16 @@ const crown = new THREE.Group();
   crown.scale.setScalar(1.1); crown.position.set(scoop.x, 7.6, scoop.z);
   table.add(crown);
 }
+// lit shot arrows: the shots worth aiming for, readable at a glance
+for (const [x, z, rot] of [[-14.5, 14, 0.5], [14.5, 14, -0.5], [0, 11.5, 0], [-20.6, 3.5, 0.9], [20.6, 3.5, -0.9]]) {
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.6, 4),
+    new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.4 }));
+  arrow.rotation.x = -Math.PI / 2;
+  arrow.rotation.z = rot;
+  arrow.scale.z = 0.25;
+  arrow.position.set(x, 0.45, z);
+  table.add(arrow);
+}
 // kickback in the left outlane + ball lock saucer right side
 const kickback = { x: -23.5, z: 27, lit: true };
 {
