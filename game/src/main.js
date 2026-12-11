@@ -63,7 +63,7 @@ const bumpers = [
 ].map((b) => ({ ...b, flash: 0 }));
 const letters = 'HOARD'.split('').map((ch, i) => ({ ch, x: -19 + i * 9.5, z: -6.5, r: 2.6 }));
 const drops = [];
-for (const sx of [-20.6, 20.6]) for (let i = 0; i < 3; i++) {
+for (const sx of [-17.5, 17.5]) for (let i = 0; i < 3; i++) {
   drops.push({ x: sx, z: 8 + i * 5, r: 1.7, down: false, flash: 0, bank: sx < 0 ? 0 : 1 });
 }
 const scoop = { x: 0, z: 6, r: 3.1 };
