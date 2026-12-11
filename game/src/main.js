@@ -584,7 +584,12 @@ function collideSegment(b, x1, z1, x2, z2, r, rest) {
   return collideCircle(b, x1 + dx * t, z1 + dz * t, r, rest);
 }
 function stepBall(b, dt) {
-  if (b.state === 'lane' || b.hold > 0) { b.hold = Math.max(0, b.hold - dt); return; }
+  if (b.state === 'lane') return;
+  if (b.hold > 0) {
+    b.hold -= dt;
+    if (b.hold <= 0) { b.hold = 0; b.vz = 38; b.vx = (Math.random() - 0.5) * 8; }
+    return;
+  }
   if (b.state === 'ramp') {
     b.rampT += dt / 1.15;
     if (b.rampT >= 1) {
@@ -694,7 +699,6 @@ function stepBall(b, dt) {
   if (Math.hypot(b.x - scoop.x, b.z - scoop.z) < scoop.r && b.hold === 0) {
     b.hold = 0.9;
     b.x = scoop.x; b.z = scoop.z; b.vx = 0; b.vz = 0;
-    setTimeout(() => { b.vz = 34; b.vx = (Math.random() - 0.5) * 8; }, 900);
     if (state.multiball || state.wizard) {
       addScore(state.jackpot, scoop.x, scoop.z);
       say(`JACKPOT ${fmt(state.jackpot)}!`);
