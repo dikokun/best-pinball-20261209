@@ -86,8 +86,8 @@ const flippers = [
   { x: 8.8, z: 28.5, len: 8.8, r: 1.25, rest: Math.PI - 0.62, up: Math.PI + 0.62, angle: Math.PI - 0.62, omega: 0, held: false, side: 1 },
 ];
 const ramps = [
-  { label: 'LAVA', mouth: { x: -14.5, z: 9 }, exit: { x: 17.5, z: 23 }, flash: 0 },
-  { label: 'ASH', mouth: { x: 14.5, z: 9 }, exit: { x: -17.5, z: 23 }, flash: 0 },
+  { label: 'LAVA', mouth: { x: -14.5, z: 9 }, exit: { x: 13, z: 23 }, flash: 0 },
+  { label: 'ASH', mouth: { x: 14.5, z: 9 }, exit: { x: -13, z: 23 }, flash: 0 },
 ];
 const MISSIONS = [
   { name: 'WAKE THE DRAGON', goal: 'Hit bumpers 12 times', need: 12 },
@@ -594,10 +594,13 @@ function stepBall(b, dt) {
     }
     return;
   }
-  if (Math.hypot(b.vx, b.vz) < 9 && b.z < 30) {   // stuck-ball rescue: shake it loose
-    b.stuckT = (b.stuckT || 0) + dt;
-    if (b.stuckT > 1.0) { b.stuckT = 0; b.x = 0; b.z = 18; b.vx = 6; b.vz = -34; say('BALL SEARCH'); beep(440, 0.12, 'square', 0.07); }
-  } else b.stuckT = 0;
+  b.anchorT = (b.anchorT || 0) + dt;
+  if (b.anchorX === undefined || b.anchorT > 1.2) {
+    if (b.anchorX !== undefined && Math.hypot(b.x - b.anchorX, b.z - b.anchorZ) < 2 && b.z < 30) {
+      b.x = 0; b.z = 18; b.vx = 6; b.vz = -34; say('BALL SEARCH'); beep(440, 0.12, 'square', 0.07);
+    }
+    b.anchorX = b.x; b.anchorZ = b.z; b.anchorT = 0;
+  }
   if (b.x > 22.2 && b.z > 18 && b.vz > -6) {   // ball fell back into the launch lane: re-seat on the plunger
     b.state = 'lane'; b.x = 25.3; b.z = 31.5; b.vx = 0; b.vz = 0;
     say('PLUNGE AGAIN');
