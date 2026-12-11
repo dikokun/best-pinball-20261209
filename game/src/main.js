@@ -158,14 +158,14 @@ floor.receiveShadow = true;
 table.add(floor);
 const backTex = new THREE.TextureLoader().load('assets/backglass.jpg');
 backTex.colorSpace = THREE.SRGBColorSpace;
-const backglass = new THREE.Mesh(new THREE.PlaneGeometry(66, 27),
+const backglass = new THREE.Mesh(new THREE.PlaneGeometry(58, 23),
   new THREE.MeshStandardMaterial({ map: backTex, emissive: 0xffffff, emissiveMap: backTex, emissiveIntensity: 0.55 }));
-backglass.position.set(0, 12.5, -43);
+backglass.position.set(0, 10.5, -43);
 backglass.rotation.x = -0.16;
 scene.add(backglass);
-const backFrame = new THREE.Mesh(new THREE.BoxGeometry(68, 29, 1.6),
+const backFrame = new THREE.Mesh(new THREE.BoxGeometry(60, 25, 1.6),
   new THREE.MeshStandardMaterial({ color: 0x2a0f04, roughness: 0.4, metalness: 0.5 }));
-backFrame.position.set(0, 12.5, -44.2);
+backFrame.position.set(0, 10.5, -44.2);
 backFrame.rotation.x = -0.16;
 scene.add(backFrame);
 const cabinet = new THREE.Mesh(
@@ -319,7 +319,7 @@ const dragon = new THREE.Group();
     wing.scale.z = 0.18; wing.position.set(sx * 6.4, 2.2, -2.4); wing.rotation.z = sx * 1.15;
     dragon.add(horn, eye, wing);
   }
-  dragon.position.set(0, 9.5, -30);
+  dragon.position.set(0, 8.5, -30); dragon.scale.setScalar(1.5);
   table.add(dragon);
 }
 // spinner: pink cross on a post
