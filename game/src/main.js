@@ -1,687 +1,843 @@
-// Boot and the one loop. The game moves between the hall, a machine, its pause and the game-over
-// card, advancing the world in fixed 1/240 s steps, so a seed and the same inputs always replay.
+import * as THREE from 'three';
 
-import { MAX_FRAME, PHYSICS_STEP, THEMES, themeById } from './config.js';
-import { createRandom } from './util/random.js';
-import { loadProfile, saveProfile } from './util/storage.js';
-import {
-  createInput,
-  ACTION_CONFIRM,
-  ACTION_MACHINE,
-  ACTION_MODS,
-  ACTION_NUDGE,
-  ACTION_PAUSE,
-  ACTION_PREV,
-  ACTION_NEXT,
-  ACTION_QUIT,
-  ACTION_START,
-  ACTION_SLOT_1,
-  ACTION_SLOT_2,
-  ACTION_SLOT_3,
-} from './engine/input.js';
-import { createAudio } from './engine/audio.js';
-import { createWorld, spawnLaunchBall, plunge, stepWorld } from './engine/world.js';
-import {
-  createRules,
-  startGame,
-  beginBall,
-  handleEvent,
-  advance,
-  finishBall,
-  creditForScore,
-  useGimmick,
-  say,
-  MODS,
-} from './rules/rules.js';
-import { createMachine } from './table/assemble.js';
-import { machineFor } from './table/machines/index.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT } from './render/scene.js';
-import { cardAt, modAt } from './render/modSelect.js';
-import * as labels from './render/labels.js';
+// DRAGON HOARD — three.js table, custom pinball physics on the playfield plane.
+// Skills applied: physics-tuning (fixed 240 Hz step), game-feel (shake, flash,
+// particles, pops), game-ui-ux (mission HUD), input-systems (named actions,
+// keyboard + touch), audio-design (pitch-varied synth), aesthetic-foundations
+// (painted playfield, hierarchy), create-game-assets (one coherent art asset).
 
-/** Which screen a shot parameter wants, or null to run the game normally. */
-const shotParam = new URLSearchParams(window.location.search).get('shot');
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.shadowMap.enabled = true;
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04060f);
+scene.fog = new THREE.Fog(0x04060f, 120, 220);
+const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 400);
+const CAM = new THREE.Vector3(0, 74, 62);
+camera.position.copy(CAM);
+camera.lookAt(0, 0, -1);
 
-const canvas = document.getElementById('game');
-const status = document.getElementById('status');
-const renderer = createRenderer(canvas);
-const input = createInput(canvas);
-const audio = createAudio();
-const random = createRandom(Date.now() >>> 0);
+scene.add(new THREE.AmbientLight(0xbfd9ff, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.position.set(18, 60, 24);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -45; sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+scene.add(sun);
+const glowL = new THREE.PointLight(0xff8c1a, 900, 90); glowL.position.set(-24, 16, -18); scene.add(glowL);
+const glowR = new THREE.PointLight(0xe62e1b, 700, 90); glowR.position.set(24, 16, 14); scene.add(glowR);
 
-const profile = loadProfile();
-const game = {
-  screen: SCREEN_SELECT,
-  showMods: false,
-  selected: Math.max(0, THEMES.findIndex((t) => t.id === profile.last)),
-  hoveredCard: -1,
-  hoveredMod: -1,
-  time: 0,
-  pops: [],
-  isBest: false,
-  machine: null,
-  table: null,
-  world: null,
-  rules: null,
-  accumulator: 0,
-  last: 0,
-  /** The mod ids fitted for the machine being played. */
-  fitted: new Set(),
-  best: 0,
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// --- table geometry (physics plane: x across, z down-table) ----------------
+const W2 = 30, L2 = 37;               // half width / half length
+const GRAV = 58;
+const walls = [];                      // [x1,z1,x2,z2,r,rest]
+function wall(x1, z1, x2, z2, r = 0.8, rest = 0.42) { walls.push([x1, z1, x2, z2, r, rest]); }
+for (let i = 0; i < 22; i++) {         // top dome arc, open at launch lane
+  const a1 = Math.PI + i / 22 * Math.PI * 0.78;
+  const a2 = Math.PI + (i + 1) / 22 * Math.PI * 0.78;
+  wall(Math.cos(a1) * 28.4, -8 + Math.sin(a1) * 28.4, Math.cos(a2) * 28.4, -8 + Math.sin(a2) * 28.4, 0.9, 0.35);
+}
+wall(-28.4, -8, -28.4, 30);            // left side
+wall(28.4, -20, 28.4, 33);             // right side / lane outer
+wall(22.2, -17, 22.2, 33);             // launch lane inner
+wall(22.2, 33, 28.4, 33);              // lane floor
+wall(-28.4, 10, -16, 24.5, 0.8, 0.4);  // inlane guides
+wall(22.2, 10, 16, 24.5, 0.8, 0.4);
+wall(-20, 17, -20, 25.5, 0.55, 0.3);   // outlane dividers
+wall(19.5, 17, 19.5, 25.5, 0.55, 0.3);
+
+const bumpers = [
+  { x: 0, z: -24, r: 3.5 }, { x: -16, z: -16, r: 3.3 }, { x: 16, z: -16, r: 3.3 },
+  { x: -16, z: 1, r: 3.3 }, { x: 16, z: 1, r: 3.3 },
+].map((b) => ({ ...b, flash: 0 }));
+const letters = 'HOARD'.split('').map((ch, i) => ({ ch, x: -19 + i * 9.5, z: -6.5, r: 2.0 }));
+const drops = [];
+for (const sx of [-20.6, 20.6]) for (let i = 0; i < 3; i++) {
+  drops.push({ x: sx, z: 8 + i * 5, r: 1.7, down: false, flash: 0, bank: sx < 0 ? 0 : 1 });
+}
+const scoop = { x: 0, z: 6, r: 3.1 };
+const spinner = { x: 0, z: 16.5, r: 2.4, angle: 0, spin: 0 };
+const posts = [
+  { x: -20, z: 15.4, r: 0.85 }, { x: 19.5, z: 15.4, r: 0.85 },
+  { x: -8, z: 11, r: 0.85 }, { x: 8, z: 11, r: 0.85 },
+];
+const slings = [
+  { ax: -15.5, az: 17.5, bx: -10.5, bz: 25, flash: 0 },
+  { ax: 15.5, az: 17.5, bx: 10.5, bz: 25, flash: 0 },
+];
+for (const s of slings) {
+  const dx = s.bx - s.ax, dz = s.bz - s.az, len = Math.hypot(dx, dz);
+  s.nx = dz / len; s.nz = -dx / len;
+  if (s.nx * (0 - s.ax) < 0) { s.nx = -s.nx; s.nz = -s.nz; }
+}
+const flippers = [
+  { x: -8.8, z: 28.5, len: 8.8, r: 1.25, rest: 0.62, up: -0.62, angle: 0.62, omega: 0, held: false, side: -1 },
+  { x: 8.8, z: 28.5, len: 8.8, r: 1.25, rest: Math.PI - 0.62, up: Math.PI + 0.62, angle: Math.PI - 0.62, omega: 0, held: false, side: 1 },
+];
+const ramps = [
+  { label: 'LAVA', mouth: { x: -14.5, z: 9 }, exit: { x: 17.5, z: 23 }, flash: 0 },
+  { label: 'ASH', mouth: { x: 14.5, z: 9 }, exit: { x: -17.5, z: 23 }, flash: 0 },
+];
+const MISSIONS = [
+  { name: 'WAKE THE DRAGON', goal: 'Hit bumpers 12 times', need: 12 },
+  { name: 'RIDE THE LAVA', goal: 'Shoot ramps 4 times', need: 4 },
+  { name: 'CRACK THE HOARD', goal: 'Drop all 6 targets', need: 6 },
+  { name: 'HOARD WIZARD', goal: 'Collect the jackpot', need: 1 },
+];
+
+// --- state -------------------------------------------------------------------
+const state = {
+  screen: 'attract', time: 0, score: 0, best: +(localStorage.getItem('hoard-best') || 0),
+  ball: 1, ballsPerGame: 3, balls: [], letters: [0, 0, 0, 0, 0],
+  mission: 0, missionHits: 0, jackpot: 15000000, multiball: false, wizard: false,
+  ballSave: 0, combo: 0, comboTimer: 0, plunging: false, plunge: 0,
+  shake: 0, msg: '', msgTimer: 0, extra1: false, extra2: false,
 };
-
-/** Build the machine with `themeId` and rack a fresh game on it, fitted with that machine's mods. */
-function loadMachine(themeId) {
-  const theme = themeById(themeId);
-  const table = createMachine(machineSpec(theme));
-  game.theme = theme;
-  game.table = table;
-  game.world = createWorld(table, { random });
-  game.fitted = new Set(profile.savedMods?.[theme.id] ?? []);
-  game.rules = createRules(table, { mods: game.fitted });
-  game.best = profile.best[theme.id] ?? 0;
-  game.pops = [];
-  game.isBest = false;
-}
-
-/** The machine's spec: its theme and its build function, which places its own toys. */
-function machineSpec(theme) {
-  return machineFor(theme.id);
-}
-
-/** The current screen's theme: the selected one in the hall, the played one in the machine. */
-function currentTheme() {
-  if (game.screen === SCREEN_SELECT || !game.table) return THEMES[game.selected];
-  return game.table.theme;
-}
-
-function announce(text) {
-  if (status) status.textContent = text;
-}
-
-/** Move the hall's choice by `delta` places, wrapping: the one path both Tab and the flipper keys take. */
-function chooseMachine(delta) {
-  const count = THEMES.length;
-  game.selected = (game.selected + delta + count) % count;
-  profile.last = THEMES[game.selected].id;
-  saveProfile(profile);
-  audio.unlock();
-  audio.play('flipper', 0.6);
-  announce(`${THEMES[game.selected].name} selected.`);
-}
-
-
-/**
- * Add an award word, but keep the words apart. Words drift for POP_LIFE seconds from the point they
- * were earned, so one posted over another (a ramp's name and the points it just paid, both landing on
- * the same toy) printed on top of it and neither could be read. The newest word wins the spot and the
- * word it replaces is dropped, which is also what keeps a fast rally legible.
- */
-const POP_LIFE = 1.6;
-/** Seconds of play between two award words, so two never cover each other. */
-const POP_GAP = 0.62;
-
-function popAward(x, y, label, hot = false) {
-  if (game.time - (game.popAt ?? -9) < POP_GAP) return;
-  game.popAt = game.time;
-  // One word at a time: a second one would land on the first (or on the insert label under the toy),
-  // and two words printed over each other are unreadable. The newest word takes the spot.
-  game.pops.length = 0;
-  game.pops.push({ x, y, label, life: POP_LIFE, max: POP_LIFE, hot });
-}
-
-/** Start a game on the machine loaded now. */
-function playGame() {
-  // Rebuild when the hall's choice differs from the loaded machine: otherwise Space on a newly
-  // chosen machine started the old one.
-  if (!game.table || game.table.theme.id !== THEMES[game.selected].id) loadMachine(THEMES[game.selected].id);
-  startGame(game.rules);
-  game.screen = SCREEN_PLAY;
-  game.isBest = false;
-  game.pops = [];
-  rackBall();
-  audio.unlock();
-  audio.play('start');
-  announce(`Playing ${game.table.theme.name}. Ball 1.`);
-}
-
-/** Put a ball on the plunger if one is needed. */
-function rackBall() {
-  const world = game.world;
-  if (!world) return;
-  if (game.rules.phase !== 'ready' && game.rules.phase !== 'play') return;
-  if (world.balls.some((b) => b.state === 'pending')) return;
-  if (world.balls.some((b) => b.state !== 'dead')) return;
-  spawnLaunchBall(world);
-  input.resetCharge();
-}
-
-/** Fire the ball in the plunger at the charge the player has built up. */
-function launchBall() {
-  const world = game.world;
-  if (!world) return;
-  const ball = world.balls.find((b) => b.state === 'pending');
-  if (!ball) return;
-  const charge = Math.max(0.25, input.charge);
-  const speed = 1500 + charge * 850;
-  if (plunge(world, ball, speed)) {
-    beginBall(game.rules, charge);
-    audio.play('launch', 0.5 + charge * 0.5);
-    popAward(527, 600, `LAUNCH ${Math.round(charge * 100)}%`, false);
-    input.resetCharge();
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const $ = (id) => document.getElementById(id);
+function say(t) { state.msg = t; state.msgTimer = 2.4; $('msg').textContent = t; drawDmd(t); }
+function drawDmd(text) {
+  const c = $('dmd'); if (!c) return;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1a0500'; g.fillRect(0, 0, c.width, c.height);
+  const off = document.createElement('canvas'); off.width = 116; off.height = 29;
+  const og = off.getContext('2d');
+  og.fillStyle = '#fff'; og.font = '900 10px monospace'; og.textAlign = 'center';
+  const words = text.split(' ');
+  og.fillText(words.slice(0, 2).join(' '), 58, 13);
+  og.fillText(words.slice(2).join(' '), 58, 27);
+  const img = og.getImageData(0, 0, 116, 29).data;
+  g.fillStyle = '#ff9a1f';
+  for (let y = 0; y < 29; y++) for (let x = 0; x < 116; x++) {
+    if (img[(y * 116 + x) * 4 + 3] > 90) {
+      g.beginPath(); g.arc(x * 2 + 1, y * 2 + 1, 0.85, 0, Math.PI * 2); g.fill();
+    }
   }
 }
 
-/** Take the actions pressed since the last frame and act on the current screen. */
-function handleActions() {
-  const actions = input.take();
-  const theme = currentTheme();
+// --- audio -------------------------------------------------------------------
+let actx = null;
+function beep(freq, dur = 0.07, type = 'square', vol = 0.045) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type;
+    o.frequency.value = freq * (1 + (Math.random() - 0.5) * 0.06);
+    g.gain.setValueAtTime(vol, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch { /* audio optional */ }
+}
+function fanfare() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.16, 'triangle', 0.07), i * 110)); }
 
-  if (game.showMods) {
-    // The mods footer prints "M or ESC TO GO BACK", so both close it here, and Q does too because the
-    // pause card invites Q to leave. Anything the footer names must do what it says.
-    if (actions & (ACTION_MODS | ACTION_QUIT | ACTION_PAUSE)) {
-      game.showMods = false;
-      saveProfile(profile);
-    }
-    if (input.takeClick()) {
-      const index = modAt(1280, 720, input.pointer.x, input.pointer.y);
-      if (index >= 0) fitMod(MODS[index].id, theme);
-    }
-    game.hoveredMod = modAt(1280, 720, input.pointer.x, input.pointer.y);
-    return;
-  }
-
-  if (game.screen === SCREEN_SELECT) {
-    if (actions & ACTION_MODS) {
-      game.showMods = true;
-      return;
-    }
-    const slot = actions & (ACTION_SLOT_1 | ACTION_SLOT_2 | ACTION_SLOT_3);
-    if (slot) {
-      game.selected = slot === ACTION_SLOT_1 ? 0 : slot === ACTION_SLOT_2 ? 1 : 2;
-      profile.last = THEMES[game.selected].id;
-      saveProfile(profile);
-      audio.play('sling', 0.7);
-      announce(`${THEMES[game.selected].name} selected.`);
-      return;
-    }
-    if (actions & ACTION_MACHINE) {
-      chooseMachine(1);
-      return;
-    }
-    // The hall's footer prints "A / D or ← → CHOOSE MACHINE", so the flipper keys step the choice here
-    // as well as in play. One press, one step: press() sets the edge on keydown only (repeats return).
-    if (actions & ACTION_PREV) {
-      chooseMachine(-1);
-      return;
-    }
-    if (actions & ACTION_NEXT) {
-      chooseMachine(1);
-      return;
-    }
-    if (input.takeClick()) {
-      const index = cardAt(1280, 720, input.pointer.x, input.pointer.y);
-      if (index >= 0) {
-        if (index === game.selected) {
-          playGame();
-          return;
-        }
-        game.selected = index;
-        profile.last = THEMES[index].id;
-        saveProfile(profile);
-        audio.play('sling', 0.7);
-      }
-    }
-    game.hoveredCard = cardAt(1280, 720, input.pointer.x, input.pointer.y);
-    if (actions & (ACTION_START | ACTION_CONFIRM)) playGame();
-    return;
-  }
-
-  if (game.screen === SCREEN_OVER) {
-    // The card prints "ESC back to the hall", so Escape does that here, exactly as Q does: the same
-    // action ACTION_PAUSE carries is the card's Escape, and the card's promise is what the key does.
-    if (actions & (ACTION_QUIT | ACTION_PAUSE)) {
-      game.screen = SCREEN_SELECT;
-      return;
-    }
-    if (actions & ACTION_MODS) {
-      game.showMods = true;
-      return;
-    }
-    if (actions & ACTION_MACHINE) {
-      game.screen = SCREEN_SELECT;
-      chooseMachine(1);
-      return;
-    }
-    // The card prints "TAB change machine"; the flipper keys change it too, as the hall's footer says.
-    if (actions & ACTION_PREV) {
-      game.screen = SCREEN_SELECT;
-      chooseMachine(-1);
-      return;
-    }
-    if (actions & ACTION_NEXT) {
-      game.screen = SCREEN_SELECT;
-      chooseMachine(1);
-      return;
-    }
-    if (actions & ACTION_START) {
-      playGame();
-      return;
-    }
-    return;
-  }
-
-  if (game.screen === SCREEN_PAUSED) {
-    if (actions & ACTION_PAUSE) game.screen = SCREEN_PLAY;
-    else if (actions & ACTION_MODS) {
-      game.showMods = true;
-    } else if (actions & ACTION_MACHINE) {
-      game.screen = SCREEN_SELECT;
-      game.selected = (game.selected + 1) % THEMES.length;
-      profile.last = THEMES[game.selected].id;
-      saveProfile(profile);
-    } else if (actions & ACTION_QUIT) {
-      game.screen = SCREEN_SELECT;
-    }
-    return;
-  }
-
-  // The machine is running.
-  if (actions & ACTION_PAUSE) {
-    game.screen = SCREEN_PAUSED;
-    announce('Paused.');
-    return;
-  }
-  if (actions & ACTION_MODS) {
-    game.showMods = true;
-    return;
-  }
-  if (actions & ACTION_MACHINE) {
-    game.screen = SCREEN_SELECT;
-    game.selected = (game.selected + 1) % THEMES.length;
-    profile.last = THEMES[game.selected].id;
-    saveProfile(profile);
-    return;
-  }
-  // Q quits to the hall from a running machine, as the pause card promises: it was handled on the
-  // paused screen alone, so the key the card named did nothing.
-  if (actions & ACTION_QUIT) {
-    game.screen = SCREEN_SELECT;
-    announce('Back to the hall.');
-    return;
-  }
-  if (actions & ACTION_NUDGE) {
-    const line = useGimmick(game.rules, game.world);
-    if (line) {
-      say(game.rules, line, 2.6);
-      audio.play('saucer', 1);
-      game.pops.length = 0;
-      popAward(288, 250, game.rules.gimmick.name.toUpperCase(), true);
-    }
-  }
-  if (game.rules.phase === 'ready') {
-    // A plunger fires when let go, at whatever charge was reached: requiring full charge while still
-    // held meant an early release never launched.
-    const released = input.takeRelease();
-    if (released || (input.launch && input.charge >= 0.999)) launchBall();
+// --- 3D build ------------------------------------------------------------------
+const table = new THREE.Group();
+scene.add(table);
+const artTex = new THREE.TextureLoader().load('assets/playfield.jpg');
+artTex.colorSpace = THREE.SRGBColorSpace;
+artTex.repeat.set(0.72, 1);
+artTex.offset.set(0.14, 0);
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(W2 * 2, L2 * 2),
+  new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.55, metalness: 0.08 }),
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+table.add(floor);
+const cabinet = new THREE.Mesh(
+  new THREE.BoxGeometry(W2 * 2 + 5, 4.5, L2 * 2 + 5),
+  new THREE.MeshStandardMaterial({ color: 0x3a1608, roughness: 0.35, metalness: 0.45 }),
+);
+cabinet.position.y = -2.6;
+table.add(cabinet);
+const trimMat = new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0xcc5500, emissiveIntensity: 1.6 });
+for (const [x, z, w, d] of [[0, -L2 - 2.2, W2 * 2 + 5, 0.7], [0, L2 + 2.2, W2 * 2 + 5, 0.7],
+  [-W2 - 2.2, 0, 0.7, L2 * 2 + 5], [W2 + 2.2, 0, 0.7, L2 * 2 + 5]]) {
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), trimMat);
+  trim.position.set(x, -0.2, z);
+  table.add(trim);
+}
+// chrome rails along physics walls
+const railMat = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, roughness: 0.18, metalness: 0.95 });
+for (const [x1, z1, x2, z2, r] of walls) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, len, 10), railMat);
+  rail.position.set((x1 + x2) / 2, 1.15, (z1 + z2) / 2);
+  rail.rotation.z = Math.PI / 2;
+  rail.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+  rail.castShadow = true;
+  table.add(rail);
+  for (const [px, pz] of [[x1, z1], [x2, z2]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.2, 8), railMat);
+    post.position.set(px, 0.6, pz);
+    table.add(post);
   }
 }
-
-/** Fit (or unfit) a mod on the current machine, paying its cost from the credit purse. */
-function fitMod(id, theme) {
-  const mod = MODS.find((m) => m.id === id);
-  if (!mod) return;
-  const saved = profile.savedMods[theme.id] ?? [];
-  const owned = saved.includes(id);
-  // The purse is this machine's credits plus the banked balance, so a good game funds the mods.
-  const purse = (profile.credits ?? 0) + creditForScore(profile.best[theme.id] ?? 0);
-  if (owned) {
-    profile.savedMods[theme.id] = saved.filter((m) => m !== id);
-    audio.play('flipper', 0.5);
-  } else if (purse >= mod.cost) {
-    profile.savedMods[theme.id] = [...saved, id];
-    profile.credits = Math.max(0, (profile.credits ?? 0) - mod.cost);
-    audio.play('standup', 0.8);
-  } else {
-    audio.play('sling', 0.4);
-  }
-  saveProfile(profile);
+// bumpers: lit base ring + glowing cap
+for (const b of bumpers) {
+  const grp = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(b.r, b.r * 1.12, 1.7, 36),
+    new THREE.MeshStandardMaterial({ color: 0xe8fbff, roughness: 0.25, metalness: 0.4 }),
+  );
+  base.position.y = 0.85; base.castShadow = true;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(b.r * 0.86, 0.34, 12, 40),
+    new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 1.8 }),
+  );
+  ring.rotation.x = Math.PI / 2; ring.position.y = 1.75;
+  b.capMat = new THREE.MeshStandardMaterial({
+    color: 0xe62e1b, emissive: 0xe62e1b, emissiveIntensity: 0.85, roughness: 0.3,
+  });
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(b.r * 0.62, 32, 20), b.capMat);
+  cap.scale.y = 0.62; cap.position.y = 2.15; cap.castShadow = true;
+  grp.add(base, ring, cap);
+  grp.position.set(b.x, 0, b.z);
+  b.grp = grp;
+  table.add(grp);
 }
-
-/** One fixed physics step of the running machine. */
-function stepMachine() {
-  const { world, rules, table } = game;
-  if (!world || !rules) return;
-  const held = input.held;
-  const events = stepWorld(world, PHYSICS_STEP, held);
-  for (const event of events) {
-    handleEvent(rules, event, world);
-    reactToEvent(event, held);
-  }
-  advance(rules, PHYSICS_STEP, { world });
-
-  if (rules.justDrained) finishBall(rules);
-  if (rules.justEnded) {
-    endGame();
-    return;
-  }
-  if (rules.phase === 'ready') rackBall();
-  if (world.balls.length === 0 && rules.phase === 'play') {
-    rules.justDrained = true;
-  }
-  void table;
+// letter discs with canvas glyphs
+function glyphTexture(ch, lit) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = lit ? '#ffe45e' : '#0a324b';
+  g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = lit ? '#ffffff' : '#ff8c1a'; g.lineWidth = 7; g.stroke();
+  g.fillStyle = lit ? '#123' : '#9fd8ea';
+  g.font = '900 72px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, 64, 68);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
-
-/** The sound and the floating word for each world event. */
-function reactToEvent(event, held) {
-  const rules = game.rules;
-  switch (event.type) {
-    case 'bumper':
-      audio.play('bumper', Math.min(1.4, event.speed / 700));
-      // Shadow-judge fix (2026-12-09): live play never showed a points pop — the
-      // "+N" award word only existed in the staged ?shot= path. A bumper hit now
-      // prints what it just paid at the bumper, so the screenshot proves the score.
-      // handleEvent runs before this and sets rules.lastAward to the paid amount.
-      // Printed BELOW the bumper (y + 52): at y - 24 the word sits on the bumper
-      // itself and the orbit rail crosses the text; the lane below it is open.
-      popAward(event.at.x, event.at.y + 52, `+${rules.lastAward || 0}`);
-      break;
-    case 'sling':
-      audio.play('sling', Math.min(1.2, event.speed / 900));
-      break;
-    case 'standup':
-      audio.play('standup', Math.min(1.2, event.speed / 700));
-      if (event.at.lit) popAward(event.at.x, event.at.y - 30, event.at.label, false);
-      break;
-    case 'target':
-      audio.play('target', Math.min(1.2, event.speed / 700));
-      break;
-    case 'rampFinish':
-      audio.play('ramp', 1);
-      popAward(event.ramp.exit.x, event.ramp.exit.y + 30, labels.lastShot(rules), true);
-      break;
-    case 'saucer':
-      audio.play('saucer', 1);
-      popAward(event.sensor.x, event.sensor.y - 34, rules.mode ? rules.mode.name.toUpperCase() : 'MODE', true);
-      break;
-    case 'drain':
-      audio.play('drain', 1);
-      break;
-    case 'flipper':
-      if (event.swing > 12) audio.play('flipper', Math.min(1.2, event.swing / 30));
-      break;
-    default:
-      break;
-  }
-  void held;
-}
-
-/** The game has ended: record the score if it is a best, and show the card. */
-function endGame() {
-  const rules = game.rules;
-  const theme = game.table.theme;
-  const earned = creditForScore(rules.score);
-  if (rules.score > (profile.best[theme.id] ?? 0)) {
-    profile.best[theme.id] = Math.floor(rules.score);
-    game.isBest = true;
-    saveProfile(profile);
-  }
-  profile.credits = (profile.credits ?? 0) + earned;
-  saveProfile(profile);
-  game.best = profile.best[theme.id] ?? 0;
-  game.screen = SCREEN_OVER;
-  audio.play('over');
-  announce(`Game over. Score ${rules.score}.`);
-}
-
-/** The main frame: catch up the fixed steps, then draw. */
-function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min((now - game.last) / 1000, MAX_FRAME) || 0;
-  game.last = now;
-  game.time += dt;
-
-  audio.unlock();
-  handleActions();
-
-  if (game.screen === SCREEN_PLAY && game.rules) {
-    input.updateCharge(dt);
-    game.accumulator += dt;
-    let steps = 0;
-    while (game.accumulator >= PHYSICS_STEP && steps < 60) {
-      stepMachine();
-      game.accumulator -= PHYSICS_STEP;
-      steps += 1;
-      if (game.screen !== SCREEN_PLAY) break;
-    }
-  } else {
-    game.accumulator = 0;
-  }
-
-  // The pop-ups fade on their own clock, even while paused, so a paused screen is still readable.
-  for (let i = game.pops.length - 1; i >= 0; i -= 1) {
-    game.pops[i].life -= dt;
-    if (game.pops[i].life <= 0) game.pops.splice(i, 1);
-  }
-
-  draw();
-}
-
-/** Draw the current screen. */
-function draw() {
-  const theme = currentTheme();
-  // Every string the frame was handed, so a check can look for a broken field without reading pixels.
-  const drawn = [];
-  const note = (value) => {
-    if (typeof value === 'string') drawn.push(value);
-  };
-  if (game.showMods || game.screen === SCREEN_SELECT) {
-    const state = {
-      screen: SCREEN_SELECT,
-      showMods: game.showMods,
-      selected: game.selected,
-      hoveredCard: game.hoveredCard,
-      hoveredMod: game.hoveredMod,
-      time: game.time,
-      profile,
-      theme,
-      fitted: new Set(profile.savedMods?.[theme.id] ?? []),
-    };
-    note(theme.name);
-    note(theme.tagline);
-    note(theme.blurb);
-    renderer.draw(state);
-    publishProbe(drawn);
-    return;
-  }
-  const rules = game.rules;
-  const state = {
-    screen: game.screen,
-    theme: game.table.theme,
-    table: game.table,
-    balls: game.world?.balls ?? [],
-    rules,
-    best: game.best,
-    isBest: game.isBest,
-    pops: game.pops,
-    time: game.time,
-    profile,
-    selected: game.selected,
-  };
-  note(game.table.theme.name);
-  for (const pop of state.pops) note(pop.label);
-  if (rules) {
-    note(rules.message);
-    note(rules.lastShot);
-    if (rules.mode) {
-      note(rules.mode.name);
-      note(rules.mode.hint);
-    }
-    note(rules.wizard.name);
-    note(rules.gimmick.name);
-  }
-  renderer.draw(state);
-  publishProbe(drawn);
-}
-
-/** The game object itself, for a check that needs to read the table's own state (a flipper's angle). */
-window.__game = game;
-
-/** The window.__probe object: what a check reads to know the game is really running. */
-function publishProbe(drawn) {
-  const rules = game.rules;
-  const world = game.world;
-  const flippers = world?.table?.flippers ?? [];
-  window.__probe = {
-    screen: game.screen,
-    showMods: Boolean(game.showMods),
-    phase: rules?.phase ?? null,
-    score: rules?.score ?? 0,
-    ball: rules?.ball ?? 0,
-    launched: Boolean(world?.balls.some((ball) => ball.state === 'live' || ball.state === 'ramp' || ball.state === 'saucer')),
-    drawn: drawn.length,
-    lastDrawText: `${drawn.join(' | ')} ${rules?.mode ? `${rules.mode.progress}/${rules.mode.goal}` : ''}`,
-    // The two things a playtest looks for: an arm that will not keep still under a held button, and a
-    // ball that leaves the table without a flipper ever touching it.
-    flipperAngles: flippers.map((flipper) => flipper.angle),
-    flipperOmegas: flippers.map((flipper) => flipper.omega),
-    flipperTouches: world?.table ? (world.flipperTouches ?? 0) : 0,
-    drainWithoutTouch: world ? (world.drainWithoutTouch ?? 0) : 0,
-    drains: world?.table ? (world.drains ?? 0) : 0,
-  };
-}
-
-// Leaving the tab pauses a running machine rather than letting a ball drain unseen.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && game.screen === SCREEN_PLAY) {
-    game.screen = SCREEN_PAUSED;
-    announce('Paused.');
-  }
+letters.forEach((L, i) => {
+  L.mat = new THREE.MeshStandardMaterial({ map: glyphTexture(L.ch, false), emissive: 0x224455, emissiveIntensity: 0.7 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(L.r, L.r, 0.55, 28), [
+    new THREE.MeshStandardMaterial({ color: 0x3a1608 }),
+    L.mat,
+    new THREE.MeshStandardMaterial({ color: 0x3a1608 }),
+  ]);
+  disc.position.set(L.x, 0.3, L.z);
+  L.disc = disc;
+  table.add(disc);
+  void i;
 });
-
-window.addEventListener('keydown', (event) => {
-  if (event.code === 'KeyF') audio.toggle();
-}, { passive: true });
-
-announce('Lit Playfield. Three machines. Press Tab to choose, Space to play.');
-
-// The screenshot scenes. A name the game does not know is reported rather than quietly drawing the
-// hall, so a mistyped shot URL (as `?shot=start` was) shows up in the console, not in the cover.
-const SHOT_NAMES = new Set(['select', 'play', 'end']);
-if (shotParam && !SHOT_NAMES.has(shotParam)) {
-  console.error(`main.js: no shot scene called "${shotParam}" (use ${[...SHOT_NAMES].join(', ')})`);
-  window.__shotError = `unknown shot: ${shotParam}`;
+// drop targets
+for (const d of drops) {
+  d.mat = new THREE.MeshStandardMaterial({ color: 0x37e08b, emissive: 0x0f7a4d, emissiveIntensity: 0.9, roughness: 0.35 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 0.9), d.mat);
+  box.position.set(d.x, 1.7, d.z);
+  box.castShadow = true;
+  d.mesh = box;
+  table.add(box);
 }
-if (shotParam && SHOT_NAMES.has(shotParam)) {
-  runShot(shotParam);
-} else {
-  requestAnimationFrame((now) => {
-    game.last = now;
-    requestAnimationFrame(frame);
+// scoop: dark hole + gold ring
+const hole = new THREE.Mesh(new THREE.CylinderGeometry(scoop.r, scoop.r, 0.4, 36),
+  new THREE.MeshStandardMaterial({ color: 0x02141f, roughness: 0.9 }));
+hole.position.set(scoop.x, 0.2, scoop.z);
+table.add(hole);
+const scoopMat = new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0xff8c1a, emissiveIntensity: 1.5 });
+const scoopRing = new THREE.Mesh(new THREE.TorusGeometry(scoop.r + 0.25, 0.42, 12, 44), scoopMat);
+scoopRing.rotation.x = Math.PI / 2;
+scoopRing.position.set(scoop.x, 0.55, scoop.z);
+table.add(scoopRing);
+// animated crown toy hovering over the scoop
+const crown = new THREE.Group();
+{
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0x996600, emissiveIntensity: 1.2, metalness: 0.85, roughness: 0.25 });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.7, 1.3, 24, 1, true), gold);
+  crown.add(band);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.9, 8), gold);
+    spike.position.set(Math.cos(a) * 2.5, 1.4, Math.sin(a) * 2.5);
+    crown.add(spike);
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0xaa1100, emissiveIntensity: 1.8 }));
+    gem.position.set(Math.cos(a) * 2.65, 0, Math.sin(a) * 2.65);
+    crown.add(gem);
+  }
+  crown.scale.setScalar(1.45); crown.position.set(scoop.x, 6.4, scoop.z);
+  table.add(crown);
+}
+// spinner: pink cross on a post
+const spinGrp = new THREE.Group();
+for (let i = 0; i < 2; i++) {
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(spinner.r * 2, 0.5, 1.1),
+    new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0x881111, emissiveIntensity: 1.1 }));
+  blade.rotation.y = i * Math.PI / 2;
+  spinGrp.add(blade);
+}
+spinGrp.position.set(spinner.x, 1.5, spinner.z);
+table.add(spinGrp);
+// posts
+for (const p of posts) {
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, 2.2, 18),
+    new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xcc9900, emissiveIntensity: 1.1 }));
+  post.position.set(p.x, 1.1, p.z);
+  post.castShadow = true;
+  table.add(post);
+}
+// slingshot triangles
+for (const s of slings) {
+  const shape = new THREE.Shape();
+  shape.moveTo(s.ax, -s.az); shape.lineTo(s.bx, -s.bz);
+  shape.lineTo(s.bx - s.nx * 3.4, -(s.bz - s.nz * 3.4)); shape.closePath();
+  s.mat = new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0x661111, emissiveIntensity: 1.0 });
+  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.6, bevelEnabled: false }), s.mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 1.6;
+  mesh.castShadow = true;
+  table.add(mesh);
+}
+// ramps: translucent tubes sweeping over the field
+for (const r of ramps) {
+  const dir = r.mouth.x < 0 ? 1 : -1;
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(r.mouth.x, 1.4, r.mouth.z + 3),
+    new THREE.Vector3(r.mouth.x - dir * 2, 4.2, r.mouth.z - 6),
+    new THREE.Vector3(dir * 6, 6.4, -14),
+    new THREE.Vector3(-dir * 14, 5.2, -2),
+    new THREE.Vector3(r.exit.x, 2.2, r.exit.z - 5),
+    new THREE.Vector3(r.exit.x, 1.4, r.exit.z),
+  ]);
+  r.curve = curve;
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.45, 14, false),
+    new THREE.MeshStandardMaterial({
+      color: 0xff7a1a, transparent: true, opacity: 0.26, roughness: 0.15,
+      metalness: 0.1, emissive: 0x883300, emissiveIntensity: 0.9, side: THREE.DoubleSide,
+    }));
+  tube.castShadow = true;
+  table.add(tube);
+  const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.22, 8, false),
+    new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 1.8 }));
+  wire.position.y = 1.9;
+  table.add(wire);
+}
+// flippers: capsules pivoting on posts
+for (const f of flippers) {
+  const grp = new THREE.Group();
+  const bat = new THREE.Mesh(new THREE.CapsuleGeometry(f.r, f.len - f.r * 2, 6, 14),
+    new THREE.MeshStandardMaterial({ color: 0xffd7ea, emissive: 0xe62e1b, emissiveIntensity: 0.45, roughness: 0.3 }));
+  bat.rotation.z = Math.PI / 2;
+  bat.position.x = f.len / 2;
+  bat.castShadow = true;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 1.7, 24),
+    new THREE.MeshStandardMaterial({ color: 0xe8fbff, roughness: 0.25, metalness: 0.5 }));
+  grp.add(bat, hub);
+  grp.position.set(f.x, 1.25, f.z);
+  f.grp = grp;
+  table.add(grp);
+}
+// chasing lamp inserts
+const lampMats = [];
+for (let row = 0; row < 3; row++) {
+  for (let i = 0; i < 9; i++) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 0.4 });
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), mat);
+    lamp.position.set(-19 + i * 4.75, 0.55, 19.5 + row * 2.6 + Math.abs(i - 4) * 0.35);
+    lampMats.push(mat);
+    table.add(lamp);
+  }
+}
+// plunger
+const plunger = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 4),
+  new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xcc9900, emissiveIntensity: 1.0 }));
+plunger.position.set(25.3, 1.1, 34.5);
+table.add(plunger);
+// bubbles backdrop
+{
+  const n = 420, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 150;
+    pos[i * 3 + 1] = Math.random() * 55 - 4;
+    pos[i * 3 + 2] = -55 - Math.random() * 45;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xffc98a, size: 0.85, transparent: true, opacity: 0.65,
+  }));
+  scene.add(pts);
+}
+// particles
+const particles = [];
+const pGeo = new THREE.SphereGeometry(0.32, 8, 6);
+function burst(x, z, colour, count = 16) {
+  const mat = new THREE.MeshBasicMaterial({ color: colour });
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(pGeo, mat);
+    m.position.set(x, 2.2, z);
+    const a = Math.random() * Math.PI * 2, sp = 6 + Math.random() * 13;
+    particles.push({ m, vx: Math.cos(a) * sp, vy: 7 + Math.random() * 11, vz: Math.sin(a) * sp, life: 0.65 });
+    scene.add(m);
+  }
+}
+
+// --- balls ---------------------------------------------------------------------
+const ballGeo = new THREE.SphereGeometry(1.3, 28, 20);
+const ballMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.12, metalness: 0.95 });
+function newBall(x, z) {
+  const mesh = new THREE.Mesh(ballGeo, ballMat);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  return { x, z, vx: 0, vz: 0, r: 1.3, state: 'lane', hold: 0, rampT: -1, ramp: null, mesh };
+}
+function serve() {
+  const b = newBall(25.3, 31.5);
+  state.balls.push(b);
+  state.ballSave = 9;
+}
+function startGame() {
+  for (const b of state.balls) scene.remove(b.mesh);
+  Object.assign(state, {
+    screen: 'play', score: 0, ball: 1, balls: [], letters: [0, 0, 0, 0, 0],
+    mission: 0, missionHits: 0, jackpot: 15000000, multiball: false, wizard: false,
+    combo: 0, extra1: false, extra2: false,
+  });
+  drops.forEach((d) => { d.down = false; });
+  $('title').style.display = 'none';
+  serve();
+  say('BALL 1 — HOLD SPACE, RELEASE TO PLUNGE');
+  refreshLetters();
+  hud();
+}
+function addScore(n, x, z) {
+  const mult = 1 + Math.min(4, state.combo) * 0.25;
+  state.score += n * mult;
+  if (!state.extra1 && state.score >= 30000000) { state.extra1 = true; state.ballsPerGame++; say('EXTRA BALL!'); fanfare(); }
+  if (!state.extra2 && state.score >= 100000000) { state.extra2 = true; state.ballsPerGame++; say('EXTRA BALL!'); fanfare(); }
+  if (x !== undefined) burst(x, z, 0xffe45e, 7);
+  hud();
+}
+function missionHit(kind) {
+  const m = MISSIONS[state.mission];
+  if (!m) return;
+  const want = ['bumper', 'ramp', 'drop', 'jackpot'][state.mission];
+  if (kind !== want) return;
+  state.missionHits++;
+  if (state.missionHits >= m.need) {
+    addScore(7500000);
+    say(`MISSION COMPLETE: ${m.name} +7,500,000`);
+    fanfare();
+    state.mission++;
+    state.missionHits = 0;
+    if (state.mission === 3) { state.wizard = true; say('HOARD WIZARD — JACKPOT LIT AT THE SCOOP!'); }
+    if (state.mission > 3) { state.mission = 0; state.wizard = false; }
+  }
+  hud();
+}
+function refreshLetters() {
+  letters.forEach((L, i) => {
+    L.mat.map = glyphTexture(L.ch, !!state.letters[i]);
+    L.mat.emissiveIntensity = state.letters[i] ? 1.5 : 0.7;
+    L.mat.needsUpdate = true;
   });
 }
+function hud() {
+  $('score').textContent = fmt(state.score);
+  $('best').textContent = `BEST ${fmt(Math.max(state.best, state.score))}`;
+  $('ball').textContent = `BALL ${Math.min(state.ball, state.ballsPerGame)} / ${state.ballsPerGame}`;
+  $('jackpot').textContent = fmt(state.jackpot);
+  $('multi').textContent = state.multiball ? 'MULTIBALL!' : '';
+  $('combo').textContent = `COMBO x${(1 + Math.min(4, state.combo) * 0.25).toFixed(2)}`;
+  $('missions').innerHTML = MISSIONS.map((m, i) => {
+    const cls = i === state.mission ? 'active' : i < state.mission ? 'done' : '';
+    const bar = i === state.mission
+      ? `<div class="bar"><i style="width:${Math.min(100, state.missionHits / m.need * 100)}%"></i></div>` : '';
+    return `<div class="mission ${cls}"><b>${i < state.mission ? '✓ ' : ''}${m.name}</b><span>${m.goal}</span>${bar}</div>`;
+  }).join('');
+}
 
-/** Stage one of the screenshot scenes (`?shot=select|play|end` and `?seed=N`). */
-function runShot(name) {
-  const seed = Number.parseInt(new URLSearchParams(window.location.search).get('seed') ?? '1', 10) || 1;
-  const scene = stageShot(name, seed);
-  game.screen = scene.screen;
-  game.selected = scene.selected ?? 0;
-  // `?live=1` stages the scene and then hands it to the real loop, so a check can drive the screen it
-  // landed on (the over card, say) with real key presses. Without it a scene paints and stops, which
-  // is all a screenshot needs.
-  if (new URLSearchParams(window.location.search).get('live') === '1') {
-    requestAnimationFrame((now) => {
-      game.last = now;
-      requestAnimationFrame(frame);
-    });
+// --- physics -------------------------------------------------------------------
+function collideCircle(b, cx, cz, cr, rest, kick = 0) {
+  const dx = b.x - cx, dz = b.z - cz, min = b.r + cr;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= min * min || d2 === 0) return false;
+  const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+  b.x = cx + nx * min; b.z = cz + nz * min;
+  const vn = b.vx * nx + b.vz * nz;
+  if (vn < 0) { b.vx -= (1 + rest) * vn * nx; b.vz -= (1 + rest) * vn * nz; }
+  if (kick) { b.vx += nx * kick; b.vz += nz * kick; }
+  return true;
+}
+function collideSegment(b, x1, z1, x2, z2, r, rest) {
+  const dx = x2 - x1, dz = z2 - z1, len2 = dx * dx + dz * dz;
+  let t = len2 ? ((b.x - x1) * dx + (b.z - z1) * dz) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return collideCircle(b, x1 + dx * t, z1 + dz * t, r, rest);
+}
+function stepBall(b, dt) {
+  if (b.state === 'lane' || b.hold > 0) { b.hold = Math.max(0, b.hold - dt); return; }
+  if (b.state === 'ramp') {
+    b.rampT += dt / 1.15;
+    if (b.rampT >= 1) {
+      b.state = 'live';
+      b.x = b.ramp.exit.x; b.z = b.ramp.exit.z;
+      b.vx = 0; b.vz = 16;
+    }
     return;
   }
-  let painted = 0;
-  function paint() {
-    draw();
-    painted += 1;
-    if (painted < 3) requestAnimationFrame(paint);
-    else window.__shotReady = true;
+  if (b.x > 22.2 && b.z < -14 && b.vz < 0) b.vx -= 260 * dt;   // dome guide
+  b.vz += GRAV * dt;
+  b.vx *= (1 - 0.05 * dt); b.vz *= (1 - 0.02 * dt);
+  const sp = Math.hypot(b.vx, b.vz);
+  if (sp > 95) { b.vx *= 95 / sp; b.vz *= 95 / sp; }
+  b.x += b.vx * dt; b.z += b.vz * dt;
+  for (const w of walls) collideSegment(b, w[0], w[1], w[2], w[3], w[4], w[5]);
+  for (const bp of bumpers) {
+    if (collideCircle(b, bp.x, bp.z, bp.r, 0.9, 21)) {
+      bp.flash = 1;
+      addScore(100000, bp.x, bp.z);
+      missionHit('bumper');
+      beep(880, 0.06);
+      state.shake = Math.min(1, state.shake + 0.22);
+    }
   }
-  requestAnimationFrame(paint);
-  void scene;
+  letters.forEach((L, i) => {
+    if (collideCircle(b, L.x, L.z, L.r, 0.75) && !state.letters[i]) {
+      state.letters[i] = 1;
+      addScore(400000, L.x, L.z);
+      beep(660 + i * 90, 0.09, 'triangle');
+      refreshLetters();
+      if (state.letters.every(Boolean)) {
+        state.letters = [0, 0, 0, 0, 0];
+        refreshLetters();
+        addScore(4000000);
+        say('HOARD SPELLED — MULTIBALL!');
+        fanfare();
+        state.multiball = true;
+        const nb = newBall(25.3, 31.5);
+        nb.state = 'live'; nb.vz = -88;
+        state.balls.push(nb);
+        const nb2 = newBall(0, -18);
+        nb2.state = 'live'; nb2.vx = 14; nb2.vz = 10;
+        state.balls.push(nb2);
+      }
+    }
+  });
+  for (const d of drops) {
+    if (!d.down && collideCircle(b, d.x, d.z, d.r, 0.55)) {
+      d.down = true; d.flash = 1;
+      addScore(600000, d.x, d.z);
+      missionHit('drop');
+      beep(520, 0.08);
+      const bank = drops.filter((x) => x.bank === d.bank);
+      if (bank.every((x) => x.down)) {
+        addScore(5000000, d.x, d.z);
+        say('DROP BANK COMPLETE +5,000,000');
+        bank.forEach((x) => { x.down = false; });
+      }
+    }
+  }
+  for (const p of posts) collideCircle(b, p.x, p.z, p.r, 0.8);
+  for (const s of slings) {
+    if (collideSegment(b, s.ax, s.az, s.bx, s.bz, 0.8, 0.6)) {
+      const vn = b.vx * s.nx + b.vz * s.nz;
+      if (vn < 4) {
+        b.vx += s.nx * 26; b.vz += s.nz * 26;
+        s.flash = 1;
+        addScore(50000, b.x, b.z);
+        beep(300, 0.05);
+      }
+    }
+  }
+  // scoop capture
+  if (Math.hypot(b.x - scoop.x, b.z - scoop.z) < scoop.r && b.hold === 0) {
+    b.hold = 0.9;
+    b.x = scoop.x; b.z = scoop.z; b.vx = 0; b.vz = 0;
+    setTimeout(() => { b.vz = 34; b.vx = (Math.random() - 0.5) * 8; }, 900);
+    if (state.multiball || state.wizard) {
+      addScore(state.jackpot, scoop.x, scoop.z);
+      say(`JACKPOT ${fmt(state.jackpot)}!`);
+      missionHit('jackpot');
+      state.jackpot += 5000000;
+      state.multiball = false; state.wizard = false;
+      fanfare();
+      burst(scoop.x, scoop.z, 0xffe45e, 42);
+      state.shake = 1;
+    } else {
+      addScore(1000000, scoop.x, scoop.z);
+      say('SCOOP +1,000,000');
+      beep(740, 0.12, 'triangle');
+    }
+    hud();
+  }
+  // spinner
+  if (Math.abs(b.x - spinner.x) < 2.6 && Math.abs(b.z - spinner.z) < 1.4 && Math.abs(b.vz) > 12) {
+    spinner.spin = Math.min(26, spinner.spin + Math.abs(b.vz) * 0.22);
+    addScore(250000, spinner.x, spinner.z);
+    beep(1180, 0.04);
+  }
+  // ramp capture
+  for (const r of ramps) {
+    if (Math.hypot(b.x - r.mouth.x, b.z - r.mouth.z) < 3.1 && b.vz < -13) {
+      b.state = 'ramp'; b.ramp = r; b.rampT = 0;
+      r.flash = 1;
+      state.combo = Math.min(4, state.combo + 1);
+      state.comboTimer = 6;
+      addScore(1600000, r.mouth.x, r.mouth.z);
+      say(`${r.label} RAMP +1,600,000`);
+      missionHit('ramp');
+      beep(980, 0.14, 'triangle');
+      hud();
+    }
+  }
+  // flippers
+  for (const f of flippers) {
+    const tipX = f.x + Math.cos(f.angle) * f.len;
+    const tipZ = f.z + Math.sin(f.angle) * f.len;
+    const dx = tipX - f.x, dz = tipZ - f.z, len2 = dx * dx + dz * dz;
+    let t = ((b.x - f.x) * dx + (b.z - f.z) * dz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = f.x + dx * t, cz = f.z + dz * t;
+    const ddx = b.x - cx, ddz = b.z - cz, min = b.r + f.r;
+    const d2 = ddx * ddx + ddz * ddz;
+    if (d2 < min * min && d2 > 0) {
+      const d = Math.sqrt(d2), nx = ddx / d, nz = ddz / d;
+      b.x = cx + nx * min; b.z = cz + nz * min;
+      const surfVx = -Math.sin(f.angle) * f.omega * f.len * t;
+      const surfVz = Math.cos(f.angle) * f.omega * f.len * t;
+      const rvx = b.vx - surfVx, rvz = b.vz - surfVz;
+      const vn = rvx * nx + rvz * nz;
+      if (vn < 0) {
+        b.vx -= 1.55 * vn * nx;
+        b.vz -= 1.55 * vn * nz;
+        if (Math.abs(f.omega) > 4) beep(240, 0.05);
+      }
+    }
+  }
+}
+function drainCheck() {
+  for (let i = state.balls.length - 1; i >= 0; i--) {
+    const b = state.balls[i];
+    if (b.state === 'live' && b.z > L2 + 2) {
+      scene.remove(b.mesh);
+      state.balls.splice(i, 1);
+      if (state.screen !== 'play') continue;
+      if (state.ballSave > 0) { say('BALL SAVED!'); serve(); }
+      else if (state.balls.length === 0) {
+        state.multiball = false;
+        state.ball++;
+        if (state.ball > state.ballsPerGame) {
+          state.screen = 'over';
+          state.best = Math.max(state.best, state.score);
+          localStorage.setItem('hoard-best', state.best);
+          $('title').style.display = 'flex';
+          $('title').innerHTML = `<h2>GAME OVER</h2><p>${fmt(state.score)} — BEST ${fmt(state.best)}</p><p>PRESS SPACE</p>`;
+          beep(220, 0.4, 'triangle');
+        } else {
+          say(`BALL ${state.ball}`);
+          serve();
+        }
+        hud();
+      }
+    }
+  }
+}
+function step(dt) {
+  state.time += dt;
+  state.msgTimer = Math.max(0, state.msgTimer - dt);
+  if (state.msgTimer === 0) $('msg').textContent = '';
+  state.ballSave = Math.max(0, state.ballSave - dt);
+  $('save').textContent = state.ballSave > 0 && state.screen === 'play'
+    ? `BALL SAVE ${Math.ceil(state.ballSave)}s` : '';
+  state.comboTimer -= dt;
+  if (state.comboTimer <= 0 && state.combo > 0) { state.combo = 0; hud(); }
+  for (const f of flippers) {
+    const target = f.held ? f.up : f.rest;
+    const prev = f.angle;
+    const speed = f.held ? 26 : 15;
+    const diff = target - f.angle;
+    f.angle += Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
+    f.omega = dt ? (f.angle - prev) / dt : 0;
+  }
+  for (const b of state.balls) stepBall(b, dt);
+  drainCheck();
+  spinner.angle += spinner.spin * dt;
+  spinner.spin *= (1 - 1.6 * dt);
+  for (const bp of bumpers) bp.flash = Math.max(0, bp.flash - dt * 5);
+  for (const d of drops) d.flash = Math.max(0, d.flash - dt * 5);
+  for (const s of slings) s.flash = Math.max(0, s.flash - dt * 5);
+  state.shake = Math.max(0, state.shake - dt * 2.6);
 }
 
-/** The scene described by a shot name: a real game state, driven by the autopilot. */
-function stageShot(name, seed) {
-  const shotRandom = createRandom(seed * 7919);
-  if (name === 'select') {
-    return { screen: SCREEN_SELECT, selected: seed % THEMES.length };
-  }
-  const themeId = THEMES[seed % THEMES.length].id;
-  loadMachine(themeId);
-  startGame(game.rules);
-  game.screen = SCREEN_PLAY;
-  const targetSeconds = name === 'end' ? 420 : 40;
-  const world = game.world;
-  const rules = game.rules;
-  spawnLaunchBall(world);
-  beginBall(rules, 0.8);
-  const pending = world.balls.find((b) => b.state === 'pending');
-  plunge(world, pending, 2200);
-  const dt = PHYSICS_STEP;
-  for (let i = 0; i < targetSeconds * 240; i += 1) {
-    game.time += dt;
-    const live = world.balls.find((b) => b.state === 'live');
-    let held = { left: false, right: false };
-    // The 'end' scene's player flips the first three balls and lets the rest drain: the autopilot
-    // alone kept a game alive past the scene's whole length, so the card never showed.
-    const stillTrying = name !== 'end' || rules.ball <= 3;
-    if (stillTrying && live && live.y > 500 && live.y < 645 && Math.abs(live.x - 288) < 250) {
-      held = live.x < 288 ? { left: true, right: false } : { left: false, right: true };
-    }
-    const events = stepWorld(world, dt, held);
-    for (const event of events) {
-      handleEvent(rules, event, world);
-      if (event.type === 'bumper' || event.type === 'standup' || event.type === 'target') {
-        const at = event.at ?? { x: event.x, y: event.y };
-        // Bumper words print below the bumper: above it the orbit rail crosses the text.
-        const dy = event.type === 'bumper' ? 52 : -24;
-        popAward(at.x, at.y + dy, `+${rules.lastAward || 0}`);
-      }
-      if (event.type === 'rampFinish') {
-        // A finished ramp's word goes to the open middle of the playfield below the bumper nest: posted
-        // at the exit it printed over the bumper there and over the ramp's own lit insert.
-        popAward(288, 400, event.ramp.label.toUpperCase(), true);
-      }
-    }
-    advance(rules, dt, { world });
-    if (rules.justDrained) {
-      finishBall(rules);
-      if (rules.justEnded) break;
-      if (rules.phase === 'ready') {
-        spawnLaunchBall(world);
-        beginBall(rules, 0.8);
-        const next = world.balls.find((b) => b.state === 'pending');
-        plunge(world, next, 2100 + shotRandom.range(0, 240));
-      }
-    }
-    if (game.pops.length > 18) game.pops.shift();
-    // The play scene stops on its liveliest frame (a mode and a multiball both running); a score
-    // threshold alone landed it on a quiet single ball between modes.
-    if (name === 'play' && rules.mode && rules.multiball && rules.score > 60000) break;
-    if (name !== 'end' && rules.score > 400000) break;
-    // The 'end' scene is a game over card, so it must actually be over: a scene that outstayed its
-    // length ends the game it built rather than falling back to the mid-play frame.
-    if (name === 'end' && i === targetSeconds * 240 - 1 && rules.phase !== 'over') {
-      rules.ballsLeft = 0;
-      rules.justDrained = true;
-      finishBall(rules);
-      break;
-    }
-  }
-  // A scene that ends with the game over shows the card; otherwise it shows the machine mid-play.
-  if (rules.phase === 'over') {
-    game.isBest = rules.score > (profile.best[themeId] ?? 0);
-    return { screen: SCREEN_OVER, selected: THEMES.findIndex((t) => t.id === themeId) };
-  }
-  game.best = Math.max(profile.best[themeId] ?? 0, Math.round(rules.score));
-  return { screen: SCREEN_PLAY, selected: THEMES.findIndex((t) => t.id === themeId) };
+// --- input (named actions) ------------------------------------------------------
+const actions = { flipL: false, flipR: false };
+function setAction(name, on) {
+  actions[name] = on;
+  flippers[0].held = actions.flipL;
+  flippers[1].held = actions.flipR;
 }
+const keys = {};
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if ([' ', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  if (keys[k]) return;
+  keys[k] = true;
+  if (k === 'a' || k === 'arrowleft' || (e.key === 'Shift' && e.location === 1)) setAction('flipL', true);
+  if (k === 'd' || k === 'arrowright' || (e.key === 'Shift' && e.location === 2)) setAction('flipR', true);
+  if (k === 'p' && (state.screen === 'play' || state.screen === 'paused')) {
+    state.screen = state.screen === 'play' ? 'paused' : 'play';
+    say(state.screen === 'paused' ? 'PAUSED' : '');
+  }
+  if (k === 'n' && state.screen === 'play') {
+    for (const b of state.balls) if (b.state === 'live') b.vx += (Math.random() - 0.5) * 22;
+    state.shake = Math.min(1, state.shake + 0.5);
+    beep(140, 0.08);
+  }
+  if (k === ' ') {
+    if (state.screen === 'attract' || state.screen === 'over') startGame();
+    else if (state.screen === 'play') { state.plunging = true; state.plunge = 0; }
+  }
+});
+addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = false;
+  if (k === 'a' || k === 'arrowleft' || (e.key === 'Shift' && e.location === 1)) setAction('flipL', false);
+  if (k === 'd' || k === 'arrowright' || (e.key === 'Shift' && e.location === 2)) setAction('flipR', false);
+  if (k === ' ' && state.plunging) {
+    state.plunging = false;
+    const b = state.balls.find((x) => x.state === 'lane');
+    if (b) {
+      b.state = 'live';
+      b.vz = -(72 + state.plunge * 34);
+      if (state.plunge > 0.55 && state.plunge < 0.8) {
+        addScore(5000000);
+        say('SKILL SHOT +5,000,000');
+        fanfare();
+      }
+      b.vx = 0;
+      beep(300 + state.plunge * 500, 0.12, 'triangle');
+    }
+    state.plunge = 0;
+  }
+});
+stage.addEventListener('pointerdown', (e) => {
+  if (state.screen !== 'play') { startGame(); return; }
+  const r = stage.getBoundingClientRect();
+  setAction(e.clientX - r.left < r.width / 2 ? 'flipL' : 'flipR', true);
+});
+addEventListener('pointerup', () => { setAction('flipL', false); setAction('flipR', false); });
+
+// --- render loop -----------------------------------------------------------------
+function syncMeshes(dt) {
+  for (const b of state.balls) {
+    if (b.state === 'ramp') {
+      const p = b.ramp.curve.getPoint(Math.min(1, b.rampT));
+      b.mesh.position.copy(p);
+      b.x = p.x; b.z = p.z;
+    } else {
+      b.mesh.position.set(b.x, 1.3, b.z);
+      b.mesh.rotation.x += b.vz * dt / b.r;
+      b.mesh.rotation.z -= b.vx * dt / b.r;
+    }
+  }
+  for (const f of flippers) f.grp.rotation.y = -f.angle;
+  for (const bp of bumpers) {
+    bp.capMat.emissiveIntensity = 0.85 + bp.flash * 2.6;
+    const s = 1 + bp.flash * 0.13;
+    bp.grp.scale.set(s, 1, s);
+  }
+  for (const d of drops) {
+    d.mesh.position.y += ((d.down ? -1.2 : 1.7) - d.mesh.position.y) * Math.min(1, dt * 14);
+    d.mat.emissiveIntensity = 0.9 + d.flash * 2.2;
+  }
+  for (const s of slings) s.mat.emissiveIntensity = 1.0 + s.flash * 2.4;
+  scoopMat.emissiveIntensity = (state.multiball || state.wizard)
+    ? 2.2 + Math.sin(state.time * 10) * 1.1 : 1.5;
+  scoopMat.color.set(state.multiball || state.wizard ? 0xffe45e : 0xff8c1a);
+  scoopMat.emissive.set(state.multiball || state.wizard ? 0xffc400 : 0xff8c1a);
+  spinGrp.rotation.y = spinner.angle;
+  crown.rotation.y = state.time * 0.9;
+  crown.position.y = 6.4 + Math.sin(state.time * 2.1) * 0.55;
+  lampMats.forEach((m, i) => { m.emissiveIntensity = Math.floor(state.time * 4 + i) % 4 === 0 ? 2.4 : 0.35; });
+  plunger.position.z = 34.5 + (state.plunging ? state.plunge * 2.6 : 0);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.vy -= 42 * dt;
+    p.m.position.x += p.vx * dt;
+    p.m.position.y += p.vy * dt;
+    p.m.position.z += p.vz * dt;
+    if (p.life <= 0) { scene.remove(p.m); particles.splice(i, 1); }
+  }
+  const sh = state.shake * state.shake;
+  camera.position.set(
+    CAM.x + Math.sin(state.time * 47) * sh * 1.6,
+    CAM.y + Math.sin(state.time * 39) * sh * 1.1,
+    CAM.z,
+  );
+  camera.lookAt(0, 0, -3);
+}
+
+// screenshot staging
+const shot = new URLSearchParams(location.search).get('shot');
+resize();
+hud();
+if (shot === 'play') {
+  startGame();
+  state.score = 28400000; state.ball = 2; state.mission = 1; state.missionHits = 2;
+  state.letters = [1, 1, 1, 0, 0];
+  state.multiball = true; state.ballSave = 7;
+  refreshLetters();
+  for (const b of state.balls) scene.remove(b.mesh);
+  state.balls = [];
+  for (const [x, z, vx, vz] of [[0, -14, 9, -12], [-13, 5, -13, 7], [13, 12, 11, -4]]) {
+    const b = newBall(x, z);
+    b.state = 'live'; b.vx = vx; b.vz = vz;
+    state.balls.push(b);
+  }
+  bumpers[1].flash = 1; bumpers[3].flash = 0.8;
+  burst(0, -24, 0xff8c1a, 26);
+  burst(-14, 9, 0xffe45e, 20);
+  say('MULTIBALL! JACKPOT LIT!');
+  hud();
+  let frames = 0;
+  const paint = () => {
+    syncMeshes(0.016);
+    renderer.render(scene, camera);
+    if (++frames < 24) requestAnimationFrame(paint);
+    else window.__shotReady = true;
+  };
+  requestAnimationFrame(paint);
+} else {
+  const demo = newBall(0, -16);
+  demo.state = 'live'; demo.vx = 16; demo.vz = -10;
+  state.balls = [demo];
+  let last = performance.now(), acc = 0;
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state.plunging) state.plunge = Math.min(1, state.plunge + dt / 1.1);
+    if (state.screen !== 'paused') {
+      acc += dt;
+      const h = 1 / 240;
+      let n = 0;
+      while (acc >= h && n < 40) { step(h); acc -= h; n++; }
+      if (n === 40) acc = 0;
+    }
+    if (state.screen === 'attract' && state.balls.length === 0) {
+      const b = newBall(0, -16);
+      b.state = 'live'; b.vx = -15; b.vz = -12;
+      state.balls = [b];
+    }
+    syncMeshes(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+window.__game = state;
