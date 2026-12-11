@@ -594,6 +594,11 @@ function stepBall(b, dt) {
     }
     return;
   }
+  if (b.x > 22.2 && b.z > 18 && b.vz > -6) {   // ball fell back into the launch lane: re-seat on the plunger
+    b.state = 'lane'; b.x = 25.3; b.z = 31.5; b.vx = 0; b.vz = 0;
+    say('PLUNGE AGAIN - HOLD SPACE');
+    return;
+  }
   if (b.x > 22.2 && b.z < -14 && b.vz < 0) b.vx -= 260 * dt;   // dome guide
   b.vz += GRAV * dt;
   b.vx *= (1 - 0.05 * dt); b.vz *= (1 - 0.02 * dt);
