@@ -284,6 +284,22 @@ const crown = new THREE.Group();
   crown.scale.setScalar(1.1); crown.position.set(scoop.x, 7.6, scoop.z);
   table.add(crown);
 }
+// kickback in the left outlane + ball lock saucer right side
+const kickback = { x: -23.5, z: 27, lit: true };
+{
+  const kb = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.6, 24),
+    new THREE.MeshStandardMaterial({ color: 0x37e08b, emissive: 0x0f7a4d, emissiveIntensity: 2.0 }));
+  kb.position.set(kickback.x, 0.3, kickback.z);
+  table.add(kb);
+}
+const lockSaucer = { x: 23.5, z: -6, r: 2.6, locked: 0 };
+{
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(lockSaucer.r, 0.4, 12, 36),
+    new THREE.MeshStandardMaterial({ color: 0x9fd8ea, emissive: 0x2277aa, emissiveIntensity: 1.8 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(lockSaucer.x, 0.6, lockSaucer.z);
+  table.add(ring);
+}
 // rollover lanes across the top + standup targets mid-table
 const rollovers = [-12, -4, 4, 12].map((x) => ({ x, z: -29.5, r: 1.9, lit: false }));
 for (const r of rollovers) {
@@ -575,6 +591,15 @@ function stepBall(b, dt) {
   if (sp > 95) { b.vx *= 95 / sp; b.vz *= 95 / sp; }
   b.x += b.vx * dt; b.z += b.vz * dt;
   for (const w of walls) collideSegment(b, w[0], w[1], w[2], w[3], w[4], w[5]);
+  if (kickback.lit && Math.hypot(b.x - kickback.x, b.z - kickback.z) < 3.2) {
+    kickback.lit = false; b.vx = 14; b.vz = -38; say('KICKBACK!'); beep(520, 0.14, 'square', 0.08); burst(kickback.x, kickback.z, 0x37e08b, 18);
+  }
+  if (Math.hypot(b.x - lockSaucer.x, b.z - lockSaucer.z) < lockSaucer.r && b.lockCool !== 1) {
+    b.lockCool = 1; lockSaucer.locked += 1; addScore(1000000, lockSaucer.x, lockSaucer.z);
+    say(lockSaucer.locked >= 2 ? 'BALL LOCKED - MULTIBALL READY' : 'BALL 1 LOCKED');
+    b.vx = -18; b.vz = -24; beep(880, 0.16, 'triangle', 0.08);
+    setTimeout(() => { b.lockCool = 0; }, 4000);
+  }
   for (const r of rollovers) {
     if (!r.lit && Math.hypot(b.x - r.x, b.z - r.z) < r.r + 1) {
       r.lit = true; r.mat.emissiveIntensity = 2.4; addScore(300000, r.x, r.z); beep(1180, 0.09, 'triangle', 0.06);
