@@ -599,6 +599,7 @@ function stepBall(b, dt) {
     }
     return;
   }
+  b.rampCool = Math.max(0, (b.rampCool || 0) - dt);
   b.anchorT = (b.anchorT || 0) + dt;
   if (b.anchorX === undefined || b.anchorT > 1.2) {
     if (b.anchorX !== undefined && Math.hypot(b.x - b.anchorX, b.z - b.anchorZ) < 2 && b.z < 30) {
@@ -723,8 +724,8 @@ function stepBall(b, dt) {
   }
   // ramp capture
   for (const r of ramps) {
-    if (Math.hypot(b.x - r.mouth.x, b.z - r.mouth.z) < 3.1 && b.vz < -13) {
-      b.state = 'ramp'; b.ramp = r; b.rampT = 0;
+    if (Math.hypot(b.x - r.mouth.x, b.z - r.mouth.z) < 2.2 && b.vz < -22 && (b.rampCool || 0) <= 0) {
+      b.state = 'ramp'; b.ramp = r; b.rampT = 0; b.rampCool = 4;
       r.flash = 1;
       state.combo = Math.min(4, state.combo + 1);
       state.comboTimer = 6;
