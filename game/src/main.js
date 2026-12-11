@@ -497,7 +497,7 @@ function newBall(x, z) {
   const mesh = new THREE.Mesh(ballGeo, ballMat);
   mesh.castShadow = true;
   scene.add(mesh);
-  return { x, z, vx: 0, vz: 0, r: 1.3, state: 'lane', hold: 0, rampT: -1, ramp: null, mesh };
+  return { x, z, vx: 0, vz: 0, r: 1.3, state: 'lane', hold: 0, rampT: -1, ramp: null, rampCool: 6, mesh };
 }
 function serve() {
   const b = newBall(25.3, 31.5);
