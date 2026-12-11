@@ -302,7 +302,7 @@ const kickback = { x: -23.5, z: 27, lit: true };
   kb.position.set(kickback.x, 0.3, kickback.z);
   table.add(kb);
 }
-const lockSaucer = { x: 23.5, z: -6, r: 2.6, locked: 0 };
+const lockSaucer = { x: -23.5, z: -6, r: 2.6, locked: 0 };
 {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(lockSaucer.r, 0.4, 12, 36),
     new THREE.MeshStandardMaterial({ color: 0x9fd8ea, emissive: 0x2277aa, emissiveIntensity: 1.8 }));
@@ -599,7 +599,7 @@ function stepBall(b, dt) {
     say('PLUNGE AGAIN - HOLD SPACE');
     return;
   }
-  if (b.x > 22.2 && b.z < -14 && b.vz < 0) b.vx -= 260 * dt;   // dome guide
+  if (b.x > 22.2 && b.z < -14 && b.vz < 0) b.vx -= 520 * dt;   // dome guide
   b.vz += GRAV * dt;
   b.vx *= (1 - 0.05 * dt); b.vz *= (1 - 0.02 * dt);
   const sp = Math.hypot(b.vx, b.vz);
@@ -612,7 +612,7 @@ function stepBall(b, dt) {
   if (Math.hypot(b.x - lockSaucer.x, b.z - lockSaucer.z) < lockSaucer.r && b.lockCool !== 1) {
     b.lockCool = 1; lockSaucer.locked += 1; addScore(1000000, lockSaucer.x, lockSaucer.z);
     say(lockSaucer.locked >= 2 ? 'BALL LOCKED - MULTIBALL READY' : 'BALL 1 LOCKED');
-    b.vx = -18; b.vz = -24; beep(880, 0.16, 'triangle', 0.08);
+    b.vx = 18; b.vz = -24; beep(880, 0.16, 'triangle', 0.08);
     setTimeout(() => { b.lockCool = 0; }, 4000);
   }
   for (const r of rollovers) {
@@ -842,7 +842,7 @@ addEventListener('keyup', (e) => {
     const b = state.balls.find((x) => x.state === 'lane');
     if (b) {
       b.state = 'live';
-      b.vz = -(72 + state.plunge * 34);
+      b.vz = -(98 + state.plunge * 38);
       if (state.plunge > 0.55 && state.plunge < 0.8) {
         addScore(5000000);
         say('SKILL SHOT +5,000,000');
