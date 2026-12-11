@@ -266,5 +266,55 @@ function paintRichness(ctx, table, theme, time) {
       ctx.stroke();
     }
   }
+  for (const sx of [30, 546]) {
+    const panel = ctx.createLinearGradient(sx - 22, 0, sx + 22, 0);
+    panel.addColorStop(0, withAlpha(theme.accentDeep, 0.0));
+    panel.addColorStop(0.5, withAlpha(theme.accent, 0.30));
+    panel.addColorStop(1, withAlpha(theme.accentDeep, 0.0));
+    ctx.fillStyle = panel;
+    ctx.fillRect(sx - 22, 60, 44, 580);
+  }
+  ctx.save();
+  ctx.translate(288, 622);
+  ctx.font = `900 32px ${FONT.display}`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = withAlpha(theme.hot, 0.22);
+  ctx.fillText(theme.name.toUpperCase(), 0, 0);
+  ctx.restore();
+  for (let i = 0; i < 5; i += 1) {
+    const a = Math.PI * (0.18 + i * 0.16);
+    const x = 288 - Math.cos(a) * 232;
+    const y = 300 - Math.sin(a) * 232;
+    const lit = Math.floor(time * 2 + i) % 5 === 0;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(time * 0.6 + i);
+    ctx.beginPath();
+    for (let p = 0; p < 10; p += 1) {
+      const r = p % 2 ? 5 : 12;
+      const ang = (p / 10) * Math.PI * 2;
+      if (p === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+      else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = lit ? theme.hot : withAlpha(theme.lampOff, 0.95);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(theme.metalLight, 0.6);
+    ctx.stroke();
+    ctx.restore();
+    if (lit) glow(ctx, x, y, 26, theme.hot, 0.55);
+  }
+  for (const [x, flip] of [[150, 1], [426, -1]]) {
+    for (let i = 0; i < 3; i += 1) {
+      const y = 466 + i * 40;
+      ctx.beginPath();
+      ctx.moveTo(x - 16 * flip, y);
+      ctx.lineTo(x + 14 * flip, y + 16);
+      ctx.lineTo(x - 16 * flip, y + 32);
+      ctx.strokeStyle = withAlpha(theme.cool, 0.5 - i * 0.12);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
