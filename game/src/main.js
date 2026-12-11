@@ -297,7 +297,7 @@ for (const [x, z, rot] of [[-14.5, 14, 0.5], [14.5, 14, -0.5], [0, 11.5, 0], [-2
 // kickback in the left outlane + ball lock saucer right side
 const kickback = { x: -23.5, z: 27, lit: true };
 {
-  const kb = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.6, 24),
+  const kb = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.6, 24),
     new THREE.MeshStandardMaterial({ color: 0x37e08b, emissive: 0x0f7a4d, emissiveIntensity: 2.0 }));
   kb.position.set(kickback.x, 0.3, kickback.z);
   table.add(kb);
@@ -596,7 +596,7 @@ function stepBall(b, dt) {
   }
   if (b.x > 22.2 && b.z > 18 && b.vz > -6) {   // ball fell back into the launch lane: re-seat on the plunger
     b.state = 'lane'; b.x = 25.3; b.z = 31.5; b.vx = 0; b.vz = 0;
-    say('PLUNGE AGAIN - HOLD SPACE');
+    say('PLUNGE AGAIN');
     return;
   }
   if (b.x > 22.2 && b.z < -14 && b.vz < 0) b.vx -= 520 * dt;   // dome guide
