@@ -46,6 +46,30 @@ export default {
     );
 
     // Rubbers: two flank the bell, two guard the hatch bank.
+
+    // Deluxe density: two more pop bumpers mid-field, a second ramp up the right,
+    // a left drop bank and a spinner lane — real toys the ball hits, not paint.
+    table.bumpers.push(
+      bumper('bump-3', 128, 330, 24, 'side'),
+      bumper('bump-4', 448, 330, 24, 'side'),
+    );
+    table.targets.push(
+      dropTarget('drop-l0', 118, 420, 118, 442, 'side'),
+      dropTarget('drop-l1', 118, 462, 118, 484, 'side'),
+    );
+    table.ramps.push(
+      ramp('ramp-right', {
+        label: 'return',
+        mouth: { x: 452, y: 486, r: 24 },
+        path: bezier({ x: 452, y: 486 }, { x: 520, y: 380 }, { x: 470, y: 170 }, { x: 330, y: 92 }),
+        exit: { x: 330, y: 92, dx: -1, dy: 0.15 },
+        exitSpeed: 340,
+        scores: 160000,
+        enterSpeed: 250,
+      }),
+    );
+    table.sensors.push(sensor('spinner', 288, 500, 20, 'spinner', { holds: false }));
+
     table.posts.push(post(214, 300, 9), post(374, 300, 9), post(288, 448, 9), post(180, 540, 8), post(400, 540, 8));
 
     // Rails: the bell's cheeks, and the hatch bank's backing plate. The plate stops well above the
