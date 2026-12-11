@@ -15,12 +15,12 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04060f);
 scene.fog = new THREE.Fog(0x04060f, 120, 220);
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 400);
-const CAM = new THREE.Vector3(0, 74, 62);
+const CAM = new THREE.Vector3(0, 80, 68);
 camera.position.copy(CAM);
 camera.lookAt(0, 0, -1);
 
-scene.add(new THREE.AmbientLight(0xbfd9ff, 1.15));
-const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+scene.add(new THREE.AmbientLight(0xffe0bb, 1.5));
+const sun = new THREE.DirectionalLight(0xfff2dd, 3.0);
 sun.position.set(18, 60, 24);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -156,6 +156,18 @@ const floor = new THREE.Mesh(
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 table.add(floor);
+const backTex = new THREE.TextureLoader().load('assets/backglass.jpg');
+backTex.colorSpace = THREE.SRGBColorSpace;
+const backglass = new THREE.Mesh(new THREE.PlaneGeometry(66, 27),
+  new THREE.MeshStandardMaterial({ map: backTex, emissive: 0xffffff, emissiveMap: backTex, emissiveIntensity: 0.55 }));
+backglass.position.set(0, 12.5, -43);
+backglass.rotation.x = -0.16;
+scene.add(backglass);
+const backFrame = new THREE.Mesh(new THREE.BoxGeometry(68, 29, 1.6),
+  new THREE.MeshStandardMaterial({ color: 0x2a0f04, roughness: 0.4, metalness: 0.5 }));
+backFrame.position.set(0, 12.5, -44.2);
+backFrame.rotation.x = -0.16;
+scene.add(backFrame);
 const cabinet = new THREE.Mesh(
   new THREE.BoxGeometry(W2 * 2 + 5, 4.5, L2 * 2 + 5),
   new THREE.MeshStandardMaterial({ color: 0x3a1608, roughness: 0.35, metalness: 0.45 }),
@@ -170,7 +182,7 @@ for (const [x, z, w, d] of [[0, -L2 - 2.2, W2 * 2 + 5, 0.7], [0, L2 + 2.2, W2 * 
   table.add(trim);
 }
 // chrome rails along physics walls
-const railMat = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, roughness: 0.18, metalness: 0.95 });
+const railMat = new THREE.MeshStandardMaterial({ color: 0xffd98a, roughness: 0.22, metalness: 0.95 });
 for (const [x1, z1, x2, z2, r] of walls) {
   const len = Math.hypot(x2 - x1, z2 - z1);
   const rail = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, len, 10), railMat);
