@@ -284,6 +284,31 @@ const crown = new THREE.Group();
   crown.scale.setScalar(1.1); crown.position.set(scoop.x, 7.6, scoop.z);
   table.add(crown);
 }
+// rollover lanes across the top + standup targets mid-table
+const rollovers = [-12, -4, 4, 12].map((x) => ({ x, z: -29.5, r: 1.9, lit: false }));
+for (const r of rollovers) {
+  r.mat = new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 0.5 });
+  const lane = new THREE.Mesh(new THREE.CylinderGeometry(r.r, r.r, 0.5, 24), r.mat);
+  lane.position.set(r.x, 0.28, r.z);
+  table.add(lane);
+  for (const dx of [-2.6, 2.6]) {
+    const guide = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.4, 8), railMat);
+    guide.rotation.x = Math.PI / 2;
+    guide.position.set(r.x + dx, 1.0, r.z);
+    table.add(guide);
+  }
+}
+const standups = [-9, 9].map((x) => ({ x, z: 13.5, r: 1.6, flash: 0 }));
+for (const t of standups) {
+  t.mat = new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0xaa1100, emissiveIntensity: 1.4 });
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r, 0.7, 24), t.mat);
+  face.rotation.x = Math.PI / 2.4;
+  face.position.set(t.x, 1.8, t.z);
+  face.castShadow = true;
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.8, 8), railMat);
+  leg.position.set(t.x, 0.9, t.z + 0.5);
+  table.add(face, leg);
+}
 // castle towers at the top corners + dragon head toy over the centre
 for (const sx of [-24, 24]) {
   const tower = new THREE.Group();
@@ -550,6 +575,17 @@ function stepBall(b, dt) {
   if (sp > 95) { b.vx *= 95 / sp; b.vz *= 95 / sp; }
   b.x += b.vx * dt; b.z += b.vz * dt;
   for (const w of walls) collideSegment(b, w[0], w[1], w[2], w[3], w[4], w[5]);
+  for (const r of rollovers) {
+    if (!r.lit && Math.hypot(b.x - r.x, b.z - r.z) < r.r + 1) {
+      r.lit = true; r.mat.emissiveIntensity = 2.4; addScore(300000, r.x, r.z); beep(1180, 0.09, 'triangle', 0.06);
+      if (rollovers.every((q) => q.lit)) { rollovers.forEach((q) => { q.lit = false; q.mat.emissiveIntensity = 0.5; }); addScore(2500000, 0, -29); say('ROLLOVER BONUS 2,500,000'); }
+    }
+  }
+  for (const t of standups) {
+    if (collideCircle(b, t.x, t.z, t.r, 0.85) && t.flash <= 0) {
+      t.flash = 0.35; addScore(500000, t.x, t.z); beep(740, 0.08, 'square', 0.06); burst(t.x, t.z, 0xe62e1b, 10);
+    }
+  }
   for (const bp of bumpers) {
     if (collideCircle(b, bp.x, bp.z, bp.r, 0.9, 21)) {
       bp.flash = 1;
