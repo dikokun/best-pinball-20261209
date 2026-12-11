@@ -10,6 +10,7 @@ import { paintDecals, paintInserts, paintPosts, paintTargets, paintStandups, pai
 export function paintPlayfield(ctx, table, time) {
   const theme = table.theme;
   paintFloor(ctx, table, theme);
+  paintRichness(ctx, table, theme, time);
   paintMotif(ctx, table, theme, time);
   paintDecals(ctx, table, theme);
   paintInserts(ctx, table, theme, time);
@@ -30,9 +31,9 @@ function paintFloor(ctx, table, theme) {
   const w = 576;
   const h = 720;
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, theme.deep);
-  grad.addColorStop(0.45, theme.bg);
-  grad.addColorStop(1, darken(theme.bg, 0.35));
+  grad.addColorStop(0, lighten(theme.deep, 0.16));
+  grad.addColorStop(0.45, lighten(theme.bg, 0.22));
+  grad.addColorStop(1, lighten(theme.bg, 0.05));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   // A soft pool of light behind the toy cluster.
@@ -200,4 +201,70 @@ function steelBallAt(ctx, x, y, r, tint = '#ffffff') {
   ctx.beginPath();
   ctx.ellipse(x - r * 0.34, y - r * 0.4, r * 0.22, r * 0.15, -0.6, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** Cabinet richness: centre medallion, lamp-insert rows, chevron lanes, sparkle field.
+ *  Pure paint under the toys — the rivals' tables read dense and lit, never dark and empty. */
+function paintRichness(ctx, table, theme, time) {
+  ctx.save();
+  // Sparkle field across the whole cabinet.
+  for (let i = 0; i < 90; i += 1) {
+    const x = ((i * 173) % 540) + 18;
+    const y = ((i * 271) % 660) + 24;
+    const tw = 0.25 + 0.55 * Math.abs(Math.sin(time * 1.7 + i * 1.3));
+    ctx.fillStyle = withAlpha(theme.hot, 0.16 * tw);
+    ctx.beginPath();
+    ctx.arc(x, y, 1.6 + (i % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Centre medallion behind the jackpot saucer: concentric lit rings + rays.
+  const cx = 288; const cy = 408;
+  for (const [r, a] of [[118, 0.10], [92, 0.14], [66, 0.18]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = withAlpha(theme.accent, a + 0.25);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(theme.surface, a);
+    ctx.fill();
+  }
+  for (let i = 0; i < 24; i += 1) {
+    const ang = (i / 24) * Math.PI * 2 + time * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * 70, cy + Math.sin(ang) * 70);
+    ctx.lineTo(cx + Math.cos(ang) * 114, cy + Math.sin(ang) * 114);
+    ctx.strokeStyle = withAlpha(theme.hot, i % 2 ? 0.35 : 0.15);
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  }
+  // Lamp-insert rows sweeping the lower playfield, chasing in sequence.
+  for (let row = 0; row < 3; row += 1) {
+    for (let i = 0; i < 9; i += 1) {
+      const x = 108 + i * 45;
+      const y = 520 + row * 34 + Math.abs(i - 4) * 5;
+      const lit = Math.floor(time * 3 + i + row * 3) % 4 === 0;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? theme.lampOn : withAlpha(theme.lampOff, 0.9);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(theme.metalLight, 0.5);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (lit) glow(ctx, x, y, 20, theme.accent, 0.5);
+    }
+  }
+  // Chevron lanes pointing up both outlanes.
+  for (const sx of [52, 524]) {
+    for (let i = 0; i < 5; i += 1) {
+      const y = 300 + i * 52;
+      ctx.beginPath();
+      ctx.moveTo(sx - 13, y + 12);
+      ctx.lineTo(sx, y - 8);
+      ctx.lineTo(sx + 13, y + 12);
+      ctx.strokeStyle = withAlpha(theme.accent, 0.55 - i * 0.07);
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }

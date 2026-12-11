@@ -48,30 +48,30 @@ export const TIMING = {
 
 /** What each shot is worth before multipliers. */
 export const SCORE = {
-  bumper: 350,
-  bumperMax: 4200,
-  letter: 1500,
-  letterBank: 15000,
-  drop: 2500,
-  dropBank: 20000,
-  sling: 150,
-  ramp: 8000,
-  orbit: 6000,
-  standup: 900,
-  skillShot: 30000,
-  jackpot: 75000,
-  superJackpot: 200000,
-  missionStep: 5000,
-  missionComplete: 50000,
-  multiballStart: 35000,
-  wizard: 350000,
-  bonusPer: 900,
+  bumper: 7000,
+  bumperMax: 84000,
+  letter: 30000,
+  letterBank: 300000,
+  drop: 50000,
+  dropBank: 400000,
+  sling: 3000,
+  ramp: 160000,
+  orbit: 120000,
+  standup: 18000,
+  skillShot: 600000,
+  jackpot: 1500000,
+  superJackpot: 4000000,
+  missionStep: 100000,
+  missionComplete: 1000000,
+  multiballStart: 700000,
+  wizard: 7000000,
+  bonusPer: 18000,
 };
 
 /** Points at which an extra ball is awarded, once each. */
-export const EXTRA_BALL_AT = [175000, 600000];
+export const EXTRA_BALL_AT = [3500000, 12000000];
 /** The end-of-ball bonus: a base, plus this much for each thing lit or completed. */
-export const BONUS_BASE = 8000;
+export const BONUS_BASE = 160000;
 
 /**
  * The three machines. `art` names the painter motif the playfield is drawn from; `word` is the
