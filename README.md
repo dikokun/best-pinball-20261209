@@ -1,18 +1,12 @@
-# Lit Playfield
+# DRAGON HOARD
 
 [![Competition](https://make.fun/badge/best-pinball-game-20261208-1600.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600)
 [![Rank](https://make.fun/badge/best-pinball-game-20261208-1600/dikokun/best-pinball-20261209/rank.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600)
 [![Reward](https://make.fun/badge/best-pinball-game-20261208-1600/dikokun/best-pinball-20261209/reward.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600)
 
-An entry in [Make the best pinball game](https://make.fun/bounty/best-pinball-game-20261208-1600) on make.fun: three themed pinball machines in one hall, built as plain static browser files. No build step, no network, no dependencies — open `game/index.html` in a desktop browser and play.
+An entry in [Make the best pinball game](https://make.fun/bounty/best-pinball-game-20261208-1600) on make.fun: a 3D dragon-castle pinball table built with vendored Three.js as plain static browser files. No build step, no network — open `game/index.html` in a desktop browser and play.
 
-## The machines
-
-- **Molten Foundry** — pour the metal, break the mould. Spell F-I-R-E, shoot the ladle, crack the jackpot cup.
-- **Tidewater Reef** — dive the wreck, ring the bell. Spell T-I-D-E, chart the trench, raise the pearl before the tide turns.
-- **Orbital Nine** — keep the station spinning. Spell S-T-A-R, dock the freighters, fire the jump drive before the hull gives.
-
-Every machine has its own modes, multiballs, a wizard mode, a skill shot, and a gimmick, plus a shared mods bench: earn mods on one machine and fit them before you play.
+Wake the dragon, ride the lava ramps, crack the hoard. Five pop bumpers, H-O-A-R-D letter discs, six gold drop targets, two side ramps, a crown scoop, rollover lanes, standup targets, a kickback, a ball lock, a spinner, four missions, multiball with a 15,000,000 jackpot, and the HOARD WIZARD finale.
 
 ## Controls
 
