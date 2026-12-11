@@ -284,6 +284,44 @@ const crown = new THREE.Group();
   crown.scale.setScalar(1.1); crown.position.set(scoop.x, 7.6, scoop.z);
   table.add(crown);
 }
+// castle towers at the top corners + dragon head toy over the centre
+for (const sx of [-24, 24]) {
+  const tower = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.9, 11, 18),
+    new THREE.MeshStandardMaterial({ color: 0x4a3428, roughness: 0.8 }));
+  body.position.y = 5.5; body.castShadow = true;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 5.5, 18),
+    new THREE.MeshStandardMaterial({ color: 0xe62e1b, emissive: 0x661111, emissiveIntensity: 0.7, roughness: 0.5 }));
+  roof.position.y = 13.7; roof.castShadow = true;
+  const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.2 }));
+  win.position.set(0, 8, 3.6);
+  tower.add(body, roof, win);
+  tower.position.set(sx, 0, -30);
+  table.add(tower);
+}
+const dragon = new THREE.Group();
+{
+  const hide = new THREE.MeshStandardMaterial({ color: 0xb02020, emissive: 0x550000, emissiveIntensity: 0.8, roughness: 0.45 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0x996600, emissiveIntensity: 1.1, metalness: 0.8, roughness: 0.3 });
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(3.1, 24, 18), hide);
+  skull.scale.set(1, 0.85, 1.25);
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(1.9, 4.6, 14), hide);
+  snout.rotation.x = Math.PI / 2.15; snout.position.set(0, -0.7, 4.4);
+  dragon.add(skull, snout);
+  for (const sx of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.65, 4.2, 10), gold);
+    horn.position.set(sx * 2.1, 2.6, -1.4); horn.rotation.z = -sx * 0.5; horn.rotation.x = -0.4;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 3 }));
+    eye.position.set(sx * 1.9, 0.9, 2.5);
+    const wing = new THREE.Mesh(new THREE.ConeGeometry(2.6, 9, 4), hide);
+    wing.scale.z = 0.18; wing.position.set(sx * 6.4, 2.2, -2.4); wing.rotation.z = sx * 1.15;
+    dragon.add(horn, eye, wing);
+  }
+  dragon.position.set(0, 9.5, -30);
+  table.add(dragon);
+}
 // spinner: pink cross on a post
 const spinGrp = new THREE.Group();
 for (let i = 0; i < 2; i++) {
