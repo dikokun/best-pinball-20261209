@@ -587,7 +587,7 @@ function stepBall(b, dt) {
   if (b.state === 'lane') return;
   if (b.hold > 0) {
     b.hold -= dt;
-    if (b.hold <= 0) { b.hold = 0; b.vz = 38; b.vx = (Math.random() - 0.5) * 8; }
+    if (b.hold <= 0) { b.hold = 0; b.z = scoop.z + 4.5; b.vz = 42; b.vx = (Math.random() - 0.5) * 8; }
     return;
   }
   if (b.state === 'ramp') {
@@ -599,7 +599,7 @@ function stepBall(b, dt) {
     }
     return;
   }
-  b.rampCool = Math.max(0, (b.rampCool || 0) - dt);
+  b.rampCool = Math.max(0, (b.rampCool || 0) - dt); b.scoopCool = Math.max(0, (b.scoopCool || 0) - dt);
   b.anchorT = (b.anchorT || 0) + dt;
   if (b.anchorX === undefined || b.anchorT > 1.2) {
     if (b.anchorX !== undefined && Math.hypot(b.x - b.anchorX, b.z - b.anchorZ) < 2 && b.z < 30) {
@@ -697,8 +697,8 @@ function stepBall(b, dt) {
     }
   }
   // scoop capture
-  if (Math.hypot(b.x - scoop.x, b.z - scoop.z) < scoop.r && b.hold === 0) {
-    b.hold = 0.9;
+  if (Math.hypot(b.x - scoop.x, b.z - scoop.z) < 2.2 && b.hold === 0 && (b.scoopCool || 0) <= 0) {
+    b.hold = 0.9; b.scoopCool = 5;
     b.x = scoop.x; b.z = scoop.z; b.vx = 0; b.vz = 0;
     if (state.multiball || state.wizard) {
       addScore(state.jackpot, scoop.x, scoop.z);
@@ -724,7 +724,7 @@ function stepBall(b, dt) {
   }
   // ramp capture
   for (const r of ramps) {
-    if (Math.hypot(b.x - r.mouth.x, b.z - r.mouth.z) < 2.2 && b.vz < -22 && (b.rampCool || 0) <= 0) {
+    if (Math.hypot(b.x - r.mouth.x, b.z - r.mouth.z) < 1.8 && b.vz < -30 && (b.rampCool || 0) <= 0) {
       b.state = 'ramp'; b.ramp = r; b.rampT = 0; b.rampCool = 4;
       r.flash = 1;
       state.combo = Math.min(4, state.combo + 1);
